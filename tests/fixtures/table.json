@@ -1,0 +1,26 @@
+[
+  {
+    "user_id": "USR-8841",
+    "name": "Elena Rostova",
+    "email": "e.rostova@example.org",
+    "plan": "pro",
+    "monthly_spend": 49.99,
+    "signup_date": "2025-11-04"
+  },
+  {
+    "user_id": "USR-8842",
+    "name": "Marcus Vance",
+    "email": "mvance92@example.com",
+    "plan": "free",
+    "monthly_spend": 0,
+    "signup_date": "2026-01-19"
+  },
+  {
+    "user_id": "USR-8843",
+    "name": "Priya Nair",
+    "email": "priya.nair@example.net",
+    "plan": "team",
+    "monthly_spend": 129.5,
+    "signup_date": "2025-08-27"
+  }
+]

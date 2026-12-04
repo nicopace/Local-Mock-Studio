@@ -1,0 +1,108 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-17.459261, 14.719783, 42] },
+      "properties": {
+        "$id": "obs-1001",
+        "$createdAt": "2025-04-01T09:15:00Z",
+        "$updatedAt": "2025-04-01T09:15:00Z",
+        "$categoryId": "cat-forest",
+        "$category": "Forest",
+        "$authorId": "dev-a1",
+        "$author": "Ama Mensah",
+        "$updateAuthorId": "dev-a1",
+        "$updateAuthor": "Ama Mensah",
+        "name": "Baobab",
+        "count": "3",
+        "notes": "Large baobab near the seasonal stream.",
+        "attachment_1": "photo_original.jpg"
+      },
+      "$comapeo": {
+        "docId": "obs-1001",
+        "createdAt": "2025-04-01T09:15:00Z",
+        "tags": { "name": "Baobab", "count": "3", "notes": "Large baobab near the seasonal stream." },
+        "lat": 14.719783,
+        "lon": -17.459261,
+        "metadata": { "position": { "coords": { "latitude": 14.719783, "longitude": -17.459261, "altitude": 42 } } }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-17.458882, 14.720121, 38] },
+      "properties": {
+        "$id": "obs-1002",
+        "$createdAt": "2025-04-01T09:42:00Z",
+        "$updatedAt": "2025-04-01T09:42:00Z",
+        "$categoryId": "cat-water",
+        "$category": "Water",
+        "$authorId": "dev-b2",
+        "$author": "Bilal Kone",
+        "$updateAuthorId": "dev-b2",
+        "$updateAuthor": "Bilal Kone",
+        "name": "Acacia",
+        "count": "1",
+        "notes": "Acacia seedling beside the water point.",
+        "attachment_1": "photo_original.jpg"
+      },
+      "$comapeo": {
+        "docId": "obs-1002",
+        "createdAt": "2025-04-01T09:42:00Z",
+        "tags": { "name": "Acacia", "count": "1", "notes": "Acacia seedling beside the water point." },
+        "lat": 14.720121,
+        "lon": -17.458882
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "$id": "obs-1003",
+        "$createdAt": "2025-04-01T10:05:00Z",
+        "$updatedAt": "2025-04-01T10:05:00Z",
+        "$categoryId": "cat-threat",
+        "$category": "Threat",
+        "$authorId": "dev-a1",
+        "$author": "Ama Mensah",
+        "$updateAuthorId": "dev-a1",
+        "$updateAuthor": "Ama Mensah",
+        "name": "Mango",
+        "count": "2",
+        "notes": "Manual location entry; coordinates need verification.",
+        "attachment_1": null
+      },
+      "$comapeo": {
+        "docId": "obs-1003",
+        "createdAt": "2025-04-01T10:05:00Z",
+        "tags": { "name": "Mango", "count": "2", "notes": "Manual location entry; coordinates need verification." }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-17.460103, 14.718934, 51] },
+      "properties": {
+        "$id": "obs-1004",
+        "$createdAt": "2025-04-01T10:28:00Z",
+        "$updatedAt": "2025-04-01T10:28:00Z",
+        "$categoryId": "cat-forest",
+        "$category": "Forest",
+        "$authorId": "dev-c3",
+        "$author": "Chiara Diallo",
+        "$updateAuthorId": "dev-c3",
+        "$updateAuthor": "Chiara Diallo",
+        "name": "Fern",
+        "count": "5",
+        "notes": "Fern patch along the shaded gully.",
+        "attachment_1": "photo_original.jpg"
+      },
+      "$comapeo": {
+        "docId": "obs-1004",
+        "createdAt": "2025-04-01T10:28:00Z",
+        "tags": { "name": "Fern", "count": "5", "notes": "Fern patch along the shaded gully." },
+        "lat": 14.718934,
+        "lon": -17.460103
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "local-mock-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local, private mock data generator for tables and GeoJSON",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
+    "serve": "node tests/browser/server.mjs",
+    "warm:model": "node tests/browser/warm.mjs",
+    "test:browser": "node --test --test-timeout=900000 tests/browser/webllm.test.mjs",
+    "test:all": "npm test && npm run test:browser"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "xlsx": "^0.18.5"
+  }
+}

@@ -1,0 +1,4 @@
+site_id,site_name,habitat,count,observed_at,protected,notes
+SITE-001,Alder Creek,Wetland,4,2025-03-14,true,"Crane pair observed near the reed bed."
+SITE-002,Blue Ridge,Forest,1,2025-03-15,false,"Tracks found along the forest edge."
+SITE-003,Cedar Hollow,Grassland,7,2025-03-16,true,"Herd moved north along the seasonal path."

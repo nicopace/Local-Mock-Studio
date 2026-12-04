@@ -1,0 +1,72 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-17.459261, 14.719783],
+          [-17.459084, 14.719902],
+          [-17.458882, 14.720121],
+          [-17.458641, 14.720334]
+        ]
+      },
+      "properties": {
+        "$id": "track-2001",
+        "$createdAt": "2025-04-02T07:10:00Z",
+        "$updatedAt": "2025-04-02T07:40:00Z",
+        "$categoryId": "cat-trail",
+        "$category": "Trail",
+        "$authorId": "dev-a1",
+        "$author": "Ama Mensah",
+        "$updateAuthorId": "dev-a1",
+        "$updateAuthor": "Ama Mensah",
+        "$observations": "obs-1001,obs-1002",
+        "name": "North boundary walk",
+        "distance": "2.4"
+      },
+      "$comapeo": {
+        "docId": "track-2001",
+        "createdAt": "2025-04-02T07:10:00Z",
+        "locations": [
+          { "coords": { "latitude": 14.719783, "longitude": -17.459261 } },
+          { "coords": { "latitude": 14.720334, "longitude": -17.458641 } }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-17.460103, 14.718934],
+          [-17.460421, 14.719102],
+          [-17.460702, 14.719356]
+        ]
+      },
+      "properties": {
+        "$id": "track-2002",
+        "$createdAt": "2025-04-02T08:15:00Z",
+        "$updatedAt": "2025-04-02T08:55:00Z",
+        "$categoryId": "cat-trail",
+        "$category": "Trail",
+        "$authorId": "dev-b2",
+        "$author": "Bilal Kone",
+        "$updateAuthorId": "dev-b2",
+        "$updateAuthor": "Bilal Kone",
+        "$observations": "obs-1003,obs-1004",
+        "name": "Gully monitoring route",
+        "distance": "1.8"
+      },
+      "$comapeo": {
+        "docId": "track-2002",
+        "createdAt": "2025-04-02T08:15:00Z",
+        "locations": [
+          { "coords": { "latitude": 14.718934, "longitude": -17.460103 } },
+          { "coords": { "latitude": 14.719356, "longitude": -17.460702 } }
+        ]
+      }
+    }
+  ]
+}

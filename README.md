@@ -1,0 +1,192 @@
+# Local Mock Studio
+
+A private, browser-only mock data generator for tabular data and GeoJSON. It runs WebLLM locally in the browser, generates new records, and validates the result against the original sample before showing it.
+
+## What it supports
+
+| Input | Profile | Output |
+|---|---|---|
+| KoboToolbox CSV/TSV | Kobo table | CSV, JSON, optional Point GeoJSON |
+| KoboToolbox XLSX/XLS | Kobo table | CSV, JSON, optional Point GeoJSON |
+| Partner GeoJSON | Partner collection | GeoJSON, JSON properties, CSV attributes |
+| CoMapeo observations | CoMapeo | GeoJSON |
+| CoMapeo tracks | CoMapeo | GeoJSON LineStrings |
+| Generic JSON/CSV tables | Table | CSV, JSON |
+
+The tool detects the input type automatically. KoboToolbox files are treated as submissions tables, not as GeoJSON. If a Kobo export has `point_latitude` / `point_longitude` columns, the mock rows can also be exported as Point features.
+
+## Run it
+
+```bash
+npm install
+npm run serve
+```
+
+Open <http://127.0.0.1:8765>.
+
+The app is static front-end JavaScript. There is no backend and sample data never leaves the browser. WebLLM and SheetJS are loaded from a CDN; model weights are cached locally by the browser.
+
+### Workbench
+
+The page is designed for desktop screens and follows four steps:
+
+1. **Source** — drop a file or paste data. Preview it as a table, schema, map, or raw text.
+2. **Options** — choose the model, record count, and output format. The page shows an estimated time.
+3. **Generate** — watch the pipeline phases, progress bar, elapsed time, ETA, and activity log.
+4. **Review** — compare original and generated data side by side, or switch to synchronized maps. Download, copy, or regenerate.
+
+The map preview uses Leaflet and loads no external tiles by default, so coordinates stay private. The optional OSM basemap is off unless you enable it. A dark mode toggle is available in the top bar.
+
+### Model cache
+
+The first WebLLM load downloads the model (about 1 GB for the default Qwen 2.5 1.5B). After that it is served from the persistent browser cache.
+
+To warm the test cache ahead of time:
+
+```bash
+npm run warm:model
+```
+
+The browser integration tests use a persistent Chrome profile at `.cache/webllm-profile`, so warming once makes later test runs much faster.
+
+## Hosting on GitHub Pages
+
+This app is a static site: no build step, no backend, and all local imports are relative. It can be served from a project path such as `https://<user>.github.io/<repo>/` without changing any paths.
+
+The repository includes `.github/workflows/pages.yml`, which publishes only:
+
+```
+index.html
+src/
+.nojekyll
+```
+
+This keeps tests and tooling out of the deployed site.
+
+### Recommended deployment
+
+1. Push the repository to GitHub.
+2. Open **Settings → Pages → Build and deployment**.
+3. Set **Source** to **GitHub Actions**.
+4. Push to `main` (or `master`), or run the **Deploy static app to GitHub Pages** workflow manually.
+5. Open `https://<user>.github.io/<repo>/` in Chrome, Edge, or Brave.
+
+If your default branch has another name, update the `branches` list in `.github/workflows/pages.yml`.
+
+### Simple branch deployment
+
+If you prefer not to use Actions:
+
+1. Add the included `.nojekyll` file to the repository root.
+2. Open **Settings → Pages**.
+3. Choose **Deploy from a branch**, select `main`, and use `/ (root)`.
+
+This serves the whole repository, including tests. The Actions workflow is preferred if you want a clean production site.
+
+### GitHub Pages notes
+
+- GitHub Pages serves over HTTPS, which WebGPU requires.
+- The model is not hosted on GitHub Pages; it downloads from Hugging Face and is cached by the browser for that exact origin. Changing the origin, for example by adding a custom domain, resets the model cache.
+- The default model is about 1 GB on first load.
+- The app needs a WebGPU-capable browser for model generation. Without it, it falls back to local schema generation.
+- Sample data stays in the browser. GitHub still sees page requests, and model/CDN assets come from third parties.
+- Node tests can run in GitHub Actions. Real WebLLM browser tests require WebGPU and are better run locally or on a GPU runner.
+- For a custom domain, add a `CNAME` file and configure the domain in **Settings → Pages**. HTTPS is handled by GitHub.
+
+## Generate and validate
+
+1. Paste a sample or upload a file.
+2. Choose a record count and output format.
+3. Click **Generate mock data**.
+
+The progress panel reports each pipeline phase:
+
+```
+parse -> schema -> load model -> generate -> validate -> export
+```
+
+Model-load progress comes from WebLLM. Generation streams tokens and estimates progress/ETA from characters per second. Estimates are calibrated from previous runs in `localStorage`.
+
+The pipeline is:
+
+```
+sample -> inferred schema -> compact prompt -> WebLLM
+       -> tolerant JSON extraction -> local normalization
+       -> validation against the sample -> repair round if needed -> export
+```
+
+WebLLM generates the creative attribute values. Local code enforces structural correctness: IDs, dates, date formats, category values, numeric ranges, nullability, uniqueness, and GeoJSON geometry. Invalid or missing values are repaired locally, and the full output is validated before display.
+
+Validation covers:
+
+- record count, property names, and top-level dataset type
+- per-field types, nullability, enums, date formats, numeric ranges, and uniqueness
+- novelty: IDs and high-cardinality text must not copy the sample
+- GeoJSON geometry types, coordinate ranges, source bounding box, and polygon ring closure
+- Kobo latitude/longitude ranges and raw `point` / split-column consistency
+
+If WebGPU or the model is unavailable, generation falls back to the local schema engine and the status reports that.
+
+## Tests
+
+```bash
+npm test          # unit + fake-engine integration tests
+npm run test:browser
+npm run test:all
+```
+
+`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 47 unit/integration checks.
+
+`npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 11 end-to-end checks:
+
+- Kobo CSV generation
+- Kobo XLSX upload and generation
+- partner GeoJSON with mixed geometry
+- CoMapeo observations and tracks
+- source table, schema, raw and map previews
+- progress phases and review previews
+- dark-mode toggle
+- model cache reuse after a page reload
+- the WebLLM JSON grammar regression
+
+Requirements for the browser suite: Chrome, WebGPU, and network access for the first model download. The suite serves the app on `http://127.0.0.1:8766` so it does not collide with `npm run serve`. Set `HEADED=1` to watch the browser while it runs.
+
+## WebLLM JSON mode bug
+
+The original app sent:
+
+```js
+response_format = { type: "json_object" };
+```
+
+WebLLM treats this as grammar-constrained generation and tries to compile `response_format.schema`, which is `undefined`. That causes:
+
+```
+GrammarMatcherInitError: Failed to initialize the grammar matcher ...
+Cannot pass non-string to std::string
+```
+
+The adapter now:
+
+1. builds a real JSON Schema from the inferred fields,
+2. always passes `schema` as a string,
+3. retries once without `response_format` if grammar compilation still fails.
+
+The retry path is recorded in diagnostics as `grammarFallback`, and the validation pipeline still runs.
+
+## Project layout
+
+```
+index.html
+.nojekyll
+.github/workflows/pages.yml
+src/
+  core/        parsing, schema, generation, validation, exporters
+  llm/         WebLLM and fake engine adapters
+  ui/          app wiring, styles, previews, progress/ETA, maps
+tests/
+  unit/        pure module tests
+  integration/ end-to-end pipeline tests with a fake engine
+  browser/     real Chrome + WebLLM tests and model cache warm-up
+  fixtures/    Kobo, CoMapeo, partner GeoJSON and table samples
+```

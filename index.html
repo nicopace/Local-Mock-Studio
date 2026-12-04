@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Local Mock Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/ui/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 18V7.5L12 3l8 4.5V18l-8 4.5L4 18Z"/>
+          <path d="M4 7.5 12 12l8-4.5M12 12v10.5"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Local Mock Studio</h1>
+        <p>Private mock data for tables and GeoJSON</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="pill privacy-pill"><span class="dot"></span> Runs locally</span>
+      <span class="pill" id="topModelPill">Model not loaded</span>
+      <button class="icon-button" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <nav class="stepper" id="stepper" aria-label="Workflow steps">
+        <button class="step active" data-step="source">
+          <span class="step-index">1</span>
+          <span class="step-copy"><strong>Source</strong><small id="stepSourceSummary">Choose or paste data</small></span>
+          <span class="step-state" data-state="source"></span>
+        </button>
+        <button class="step" data-step="options">
+          <span class="step-index">2</span>
+          <span class="step-copy"><strong>Options</strong><small>Model, count and output</small></span>
+          <span class="step-state" data-state="options"></span>
+        </button>
+        <button class="step" data-step="generate">
+          <span class="step-index">3</span>
+          <span class="step-copy"><strong>Generate</strong><small>Run and validate</small></span>
+          <span class="step-state" data-state="generate"></span>
+        </button>
+        <button class="step" data-step="review">
+          <span class="step-index">4</span>
+          <span class="step-copy"><strong>Review</strong><small>Compare and download</small></span>
+          <span class="step-state" data-state="review"></span>
+        </button>
+      </nav>
+
+      <section class="side-card">
+        <div class="side-card-head">
+          <span class="side-label">Local model</span>
+          <span class="status-dot" id="modelStatusDot"></span>
+        </div>
+        <strong id="modelCardTitle">Not loaded</strong>
+        <p id="modelCardDetail">The model downloads once, then loads from browser cache.</p>
+        <button class="button secondary small" id="modelLoadBtn">Load model</button>
+      </section>
+
+      <section class="side-card">
+        <div class="side-card-head">
+          <span class="side-label">Validation</span>
+          <span class="badge" id="sideValidationBadge">Not run</span>
+        </div>
+        <p id="sideValidationText">Generated data is compared with the source before it is shown.</p>
+      </section>
+
+      <p class="sidebar-note">Sample data stays in this browser. No uploads, no backend.</p>
+    </aside>
+
+    <main class="main">
+      <div class="desktop-warning">
+        This tool is designed for a desktop browser. Widen the window to at least 1100px for the full workbench.
+      </div>
+
+      <div class="top-grid">
+        <section class="panel" id="sourcePanel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Step 1</span>
+              <h2>Sample data</h2>
+            </div>
+            <span class="badge" id="sourceBadge">Nothing loaded</span>
+          </div>
+
+          <div class="source-intro">
+            <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a sample file">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+              </svg>
+              <div><strong>Drop a sample file</strong><span>CSV, TSV, XLSX, JSON or GeoJSON</span></div>
+              <button class="button secondary small" id="browseBtn" type="button">Browse</button>
+              <input id="fileInput" type="file" accept=".csv,.tsv,.tab,.json,.geojson,.xlsx,.xls" hidden>
+            </div>
+
+            <div class="source-meta">
+              <div class="meta-line"><span>Detected</span><strong id="sourceKind">—</strong></div>
+              <div class="meta-line"><span>Records</span><strong id="sourceCount">—</strong></div>
+              <div class="meta-line"><span>Geometry</span><strong id="sourceGeometry">—</strong></div>
+              <div class="sheet-picker hidden" id="sheetWrap">
+                <label for="sheetSelect">Worksheet</label>
+                <select id="sheetSelect"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="chips" id="sourceChips"></div>
+
+          <details class="paste-details" id="pasteDetails">
+            <summary>Or paste data</summary>
+            <textarea id="sampleInput" spellcheck="false">[
+  {"user_id": "USR-8841", "name": "Elena Rostova", "email": "e.rostova@example.org", "plan": "pro", "monthly_spend": 49.99, "signup_date": "2025-11-04"},
+  {"user_id": "USR-8842", "name": "Marcus Vance", "email": "mvance92@example.com", "plan": "free", "monthly_spend": 0.00, "signup_date": "2026-01-19"}
+]</textarea>
+          </details>
+
+          <div class="tabs" id="sourceTabs" role="tablist" aria-label="Source preview">
+            <button class="tab active" data-source-tab="data" role="tab">Data</button>
+            <button class="tab" data-source-tab="schema" role="tab">Schema</button>
+            <button class="tab" data-source-tab="map" role="tab">Map</button>
+            <button class="tab" data-source-tab="raw" role="tab">Raw</button>
+          </div>
+
+          <div class="tab-panel" id="sourceDataPanel">
+            <div class="table-scroll" id="sourcePreview"><p class="empty-state">Load a sample to preview it here.</p></div>
+            <div class="pager" id="sourcePager"></div>
+          </div>
+
+          <div class="tab-panel hidden" id="sourceSchemaPanel">
+            <div class="table-scroll" id="sourceSchema"><p class="empty-state">Load a sample to inspect its schema.</p></div>
+          </div>
+
+          <div class="tab-panel hidden" id="sourceMapPanel">
+            <div class="map-toolbar">
+              <span id="sourceMapSummary" class="muted">No map yet.</span>
+              <label class="check"><input type="checkbox" id="sourceBasemapToggle"> OSM basemap</label>
+            </div>
+            <div class="map-canvas" id="sourceMap"></div>
+            <p class="map-note">No external tiles are loaded unless you turn on the basemap.</p>
+          </div>
+
+          <div class="tab-panel hidden" id="sourceRawPanel">
+            <pre class="raw-panel" id="sourceRaw"></pre>
+          </div>
+        </section>
+
+        <section class="panel options-panel" id="optionsPanel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Step 2</span>
+              <h2>Options</h2>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Local model</span>
+              <select id="modelSelect">
+                <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 1.5B · ~1.0 GB</option>
+                <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 0.5B · faster</option>
+                <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B · ~0.7 GB</option>
+              </select>
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Records</span>
+                <input id="rowCount" type="number" min="1" max="100" value="10">
+              </label>
+              <label class="field">
+                <span>Output</span>
+                <select id="formatSelect"></select>
+              </label>
+            </div>
+          </div>
+
+          <div class="estimate-box">
+            <div class="estimate-line"><span>Estimated time</span><strong id="estimateHint">calculating…</strong></div>
+            <p id="estimateDetail">A cached model usually starts generating in about a second.</p>
+          </div>
+
+          <div class="option-notes">
+            <span class="badge subtle" id="optionProfileBadge">Auto-detect</span>
+            <span class="badge subtle" id="optionGeometryBadge">Geometry</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel progress-panel hidden" id="progressPanel">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Step 3</span>
+            <h2>Generate</h2>
+          </div>
+          <span class="badge" id="progressStatus">Working</span>
+        </div>
+
+        <div class="progress-grid">
+          <div class="phase-list" id="phaseList"></div>
+          <div class="progress-detail">
+            <div class="progress-headline">
+              <strong id="progressTitle">Preparing</strong>
+              <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+              <span id="progressFill"></span>
+            </div>
+            <div class="progress-meta">
+              <span id="progressElapsed">0s elapsed</span>
+              <span id="progressEta">calculating…</span>
+            </div>
+            <ul class="activity-log" id="activityLog"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel review-panel hidden" id="reviewPanel">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Step 4</span>
+            <h2>Review</h2>
+          </div>
+          <div class="review-actions">
+            <span class="badge" id="reviewBadge">Not run</span>
+            <button class="button secondary small" id="copyBtn">Copy</button>
+            <button class="button secondary small" id="downloadBtn">Download</button>
+            <button class="button secondary small" id="regenerateBtn">Regenerate</button>
+          </div>
+        </div>
+
+        <div class="review-summary" id="reviewSummary"></div>
+
+        <div class="tabs" id="reviewTabs" role="tablist" aria-label="Review view">
+          <button class="tab active" data-review-tab="table" role="tab">Table</button>
+          <button class="tab" data-review-tab="map" role="tab">Map</button>
+          <button class="tab" data-review-tab="raw" role="tab">Raw</button>
+        </div>
+
+        <div class="tab-panel" id="reviewTablePanel">
+          <div class="review-grid">
+            <div class="review-pane">
+              <div class="review-pane-head"><span>Original</span><span class="muted" id="originalCount"></span></div>
+              <div class="table-scroll" id="originalPreview"></div>
+              <div class="pager" id="originalPager"></div>
+            </div>
+            <div class="review-pane generated">
+              <div class="review-pane-head"><span>Generated</span><span class="muted" id="generatedCount"></span></div>
+              <div class="table-scroll" id="generatedPreview"></div>
+              <div class="pager" id="generatedPager"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="reviewMapPanel">
+          <div class="map-toolbar">
+            <span class="muted" id="reviewMapSummary">No map yet.</span>
+            <label class="check"><input type="checkbox" id="reviewBasemapToggle"> OSM basemap</label>
+          </div>
+          <div class="review-map-grid">
+            <div class="review-pane">
+              <div class="review-pane-head"><span>Original</span><span class="muted" id="originalMapCount"></span></div>
+              <div class="map-canvas" id="originalMap"></div>
+            </div>
+            <div class="review-pane generated">
+              <div class="review-pane-head"><span>Generated</span><span class="muted" id="generatedMapCount"></span></div>
+              <div class="map-canvas" id="generatedMap"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel hidden" id="reviewRawPanel">
+          <pre class="raw-panel" id="generatedRaw"></pre>
+        </div>
+
+        <div class="validation-details">
+          <div class="validation-details-head">
+            <h3>Validation checks</h3>
+            <span class="muted" id="validationSummary"></span>
+          </div>
+          <ul class="check-list" id="validationList"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="actionbar">
+    <div class="action-status">
+      <span class="status-dot" id="actionDot"></span>
+      <span id="statusText">Ready. Load a sample or use the example.</span>
+      <span class="pill subtle" id="etaPill">ready</span>
+    </div>
+    <div class="action-buttons">
+      <button class="button secondary" id="loadBtn">Load model</button>
+      <button class="button primary" id="generateBtn">Generate mock data</button>
+    </div>
+  </footer>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>

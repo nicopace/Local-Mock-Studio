@@ -1,0 +1,137 @@
+{
+  "type": "FeatureCollection",
+  "name": "partner-observations",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [31.9039148, 0.1774198] },
+      "properties": {
+        "site_id": "SITE-001",
+        "site_name": "Alder Creek",
+        "habitat": "Wetland",
+        "species": "Crane",
+        "count": 4,
+        "observed_at": "2025-03-14",
+        "protected": true,
+        "area_ha": 12.4,
+        "notes": "Crane pair observed near the reed bed.",
+        "tags": { "source": "field-team", "confidence": 0.9 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [31.9041245, 0.1773121] },
+      "properties": {
+        "site_id": "SITE-002",
+        "site_name": "Blue Ridge",
+        "habitat": "Forest",
+        "species": "Leopard",
+        "count": 1,
+        "observed_at": "2025-03-15",
+        "protected": false,
+        "area_ha": 8.7,
+        "notes": "Tracks found along the forest edge.",
+        "tags": { "source": "camera-trap", "confidence": 0.7 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [31.9036701, 0.1771028],
+          [31.9038124, 0.1772091],
+          [31.9039746, 0.1773044]
+        ]
+      },
+      "properties": {
+        "site_id": "SITE-003",
+        "site_name": "Cedar Hollow",
+        "habitat": "Grassland",
+        "species": "Antelope",
+        "count": 7,
+        "observed_at": "2025-03-16",
+        "protected": true,
+        "area_ha": 15.2,
+        "notes": "Herd moved north along the seasonal path.",
+        "tags": { "source": "field-team", "confidence": 0.85 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [31.9037535, 0.1771045],
+            [31.9039746, 0.1770443],
+            [31.9039233, 0.1774037],
+            [31.9036756, 0.1773115],
+            [31.9037535, 0.1771045]
+          ]
+        ]
+      },
+      "properties": {
+        "site_id": "SITE-004",
+        "site_name": "Dune Valley",
+        "habitat": "Wetland",
+        "species": "Turtle",
+        "count": 3,
+        "observed_at": "2025-03-17",
+        "protected": true,
+        "area_ha": 21.9,
+        "notes": "Nesting area mapped with the community team.",
+        "tags": { "source": "field-team", "confidence": 0.95 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "MultiPoint",
+        "coordinates": [
+          [31.9042011, 0.1775012],
+          [31.9043114, 0.1776123]
+        ]
+      },
+      "properties": {
+        "site_id": "SITE-005",
+        "site_name": "East Point",
+        "habitat": "Forest",
+        "species": "Bee-eater",
+        "count": 12,
+        "observed_at": "2025-03-18",
+        "protected": false,
+        "area_ha": 5.6,
+        "notes": "Several birds seen around the tall trees.",
+        "tags": { "source": "community", "confidence": 0.6 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [31.9039441, 0.1774187, 1212.5],
+            [31.9036943, 0.1773605, 1209.1],
+            [31.903755, 0.1770813, 1211.7],
+            [31.9039913, 0.1771115, 1209.6],
+            [31.9039441, 0.1774187, 1212.5]
+          ]
+        ]
+      },
+      "properties": {
+        "site_id": "SITE-006",
+        "site_name": "Fern Basin",
+        "habitat": "Grassland",
+        "species": "Crane",
+        "count": 2,
+        "observed_at": "2025-03-19",
+        "protected": true,
+        "area_ha": 9.3,
+        "notes": "Boundary walk completed with the local monitor.",
+        "tags": { "source": "field-team", "confidence": 0.8 }
+      }
+    }
+  ]
+}
