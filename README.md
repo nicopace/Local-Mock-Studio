@@ -2,6 +2,8 @@
 
 A private, browser-only mock data generator for tabular data and GeoJSON. It runs WebLLM locally in the browser, generates new records, and validates the result against the original sample before showing it.
 
+> Generated fully by **DeepSeek V4.1 Flash**.
+
 ## What it supports
 
 | Input | Profile | Output |
