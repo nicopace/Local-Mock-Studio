@@ -68,6 +68,19 @@ test("model is loaded and cached", async () => {
   assert.ok(diagnostics.loadMs >= 0);
 });
 
+test("bundled Kobo sample button and single model control", async () => {
+  assert.equal(await page.evaluate(() => window.mockStudio.state.dataset), null);
+  await page.click("#loadSampleBtn");
+  await page.waitForFunction(() => window.mockStudio.state.dataset?.profile === "kobo");
+  assert.equal(await page.locator("#modelSelect").inputValue(), "Qwen2.5-1.5B-Instruct-q4f16_1-MLC");
+  assert.equal(await page.locator("#topModelPill").count(), 0);
+  assert.equal(await page.locator("#modelCardTitle").count(), 0);
+  assert.equal(await page.locator("#loadBtn").count(), 0);
+  assert.equal(await page.locator("#modelLoadBtn").count(), 1);
+  assert.equal(await page.locator("#sourcePreview tbody tr").count(), 4);
+  assert.equal(await page.locator("#formatSelect").inputValue(), "csv");
+});
+
 test("Kobo CSV: generate, validate and export CSV", async () => {
   await setSample("kobo-submissions.csv");
   await page.evaluate(() => {
@@ -221,6 +234,10 @@ test("generation shows progress phases and both review previews", async () => {
   await page.waitForSelector("#generatedMap.leaflet-container", { timeout: 30000 });
   assert.match(await page.locator("#reviewMapSummary").textContent(), /relocated|independently/i);
   assert.equal(tileRequests.length, 0);
+
+  const phaseTimes = await page.locator("#phaseList .phase-time").allTextContents();
+  assert.ok(phaseTimes.some((value) => value && value !== "—"));
+  assert.ok(phaseTimes.every((value) => value.length > 0));
 
   await page.click("[data-review-tab=raw]");
   const generatedRaw = await page.locator("#generatedRaw").textContent();

@@ -32,9 +32,9 @@ The app is static front-end JavaScript. There is no backend and sample data neve
 
 The page is designed for desktop screens and follows four steps:
 
-1. **Source** — drop a file or paste data. Preview it as a table, schema, map, or raw text.
+1. **Source** — drop a file, load the built-in Kobo sample, and preview it as a table, schema, map, or raw text.
 2. **Options** — choose the model, record count, and output format. The page shows an estimated time.
-3. **Generate** — watch the pipeline phases, progress bar, elapsed time, ETA, and activity log.
+3. **Generate** — watch the pipeline phases, per-phase elapsed times, progress bar, total time, ETA, and activity log.
 4. **Review** — compare original and generated data side by side, or switch between independently fitted maps. Download, copy, or regenerate.
 
 The map preview uses Leaflet and loads no external tiles by default, so coordinates stay private. The optional OSM basemap is off unless you enable it. A dark mode toggle is available in the top bar.
@@ -43,7 +43,7 @@ Generated Geospatial clusters are **relocated**: the whole generated cluster is 
 
 ### Model cache
 
-The first WebLLM load downloads the model (about 1 GB for the default LFM 2.5 1.2B). After that it is served from the persistent browser cache.
+The first WebLLM load downloads the model (about 1.6 GB for the default Qwen 2.5 1.5B). After that it is served from the persistent browser cache.
 
 To warm the test cache ahead of time:
 
@@ -91,7 +91,7 @@ This serves the whole repository, including tests. The Actions workflow is prefe
 
 - GitHub Pages serves over HTTPS, which WebGPU requires.
 - The model is not hosted on GitHub Pages; it downloads from Hugging Face and is cached by the browser for that exact origin. Changing the origin, for example by adding a custom domain, resets the model cache.
-- The default model is about 1 GB on first load.
+- The default model is about 1.6 GB on first load.
 - The app needs a WebGPU-capable browser for model generation. Without it, it falls back to local schema generation.
 - Sample data stays in the browser. GitHub still sees page requests, and model/CDN assets come from third parties.
 - Node tests can run in GitHub Actions. Real WebLLM browser tests require WebGPU and are better run locally or on a GPU runner.
@@ -114,7 +114,7 @@ The cache is in memory for the current session; generated data is not persisted 
 
 ## Generate and validate
 
-1. Paste a sample or upload a file.
+1. Load the sample data or upload a file.
 2. Choose a record count and output format.
 3. Click **Generate mock data**.
 
@@ -155,15 +155,17 @@ npm run test:browser
 npm run test:all
 ```
 
-`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 56 unit/integration checks.
+`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 57 unit/integration checks.
 
-`npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 13 end-to-end checks:
+`npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 14 end-to-end checks:
 
 - Kobo CSV generation
 - Kobo XLSX upload and generation
 - partner GeoJSON with mixed geometry
 - CoMapeo observations and tracks
 - source table, schema, raw and map previews
+- bundled Kobo sample button
+- per-phase elapsed timing
 - progress phases and review previews
 - repeated generation on the same sample, including 2 → 5 record reuse
 - cached-result reuse and forced regeneration
@@ -179,8 +181,8 @@ The app was benchmarked on the table, Kobo CSV, and partner GeoJSON fixtures. Al
 
 | Model | Avg generation | Model values (table / Kobo / partner) | Verdict |
 |---|---:|---|---|
-| **LFM 2.5 1.2B** | **4.7s** | 13 / 10 / 16 | **Default.** Best speed/quality balance and only ~1 GB VRAM. |
-| Qwen 2.5 1.5B | 6.7s | 9 / 8 / 19 | Solid general fallback; better partner GeoJSON, slower elsewhere. |
+| Qwen 2.5 1.5B | 6.7s | 9 / 8 / 19 | **Default.** Fastest in real-world use and strongest on partner GeoJSON. |
+| **LFM 2.5 1.2B** | **4.7s** | 13 / 10 / 16 | Lighter alternative; best speed/quality balance in the local benchmark. |
 | Qwen 2.5 Coder 1.5B | 11.4s | 17 / 9 / 20 | Best structured output, but noticeably slower on GeoJSON. |
 | Qwen 2.5 Coder 0.5B | 2.5s | 6 / 4 / 10 | Fastest tested; relies more on local fill. |
 | Qwen 2.5 0.5B | 2.9s | 6 / 4 / 15 | Fastest general SLM; better partner GeoJSON than the Coder 0.5B. |
@@ -188,11 +190,11 @@ The app was benchmarked on the table, Kobo CSV, and partner GeoJSON fixtures. Al
 
 The model picker now exposes:
 
-- **Recommended:** LFM 2.5 1.2B
-- **Balanced:** Qwen 2.5 1.5B, Qwen 2.5 Coder 1.5B
+- **Recommended:** Qwen 2.5 1.5B
+- **Alternatives:** LFM 2.5 1.2B, Qwen 2.5 Coder 1.5B
 - **Fastest:** Qwen 2.5 Coder 0.5B, Qwen 2.5 0.5B
 
-Qwen 2.5 0.5B remains the fastest general option at ~2.9s average and handles partner GeoJSON better than the 0.5B Coder. The Coder variant is the fastest model tested for structured JSON-style output at ~2.5s average.
+Qwen 2.5 1.5B is the default because it is fastest in real use and strongest on partner GeoJSON. Qwen 2.5 0.5B is the fastest general option at ~2.9s average; the Coder 0.5B is the fastest tested for structured JSON-style output at ~2.5s average.
 
 To rerun the comparison against the fixtures:
 

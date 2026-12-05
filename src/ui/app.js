@@ -6,6 +6,7 @@ import { comparableFields, llmFields, profileLabel } from "../core/profiles.js";
 import { validateDataset } from "../core/validate.js";
 import { cacheMatches, mergeDatasets, truncateDataset, reuseMode } from "../core/reuse.js";
 import { hashString } from "../core/rng.js";
+import { SAMPLE_DATA, SAMPLE_FILENAME } from "../samples/kobo-sample.js";
 import { createWebLLMEngine, DEFAULT_MODEL, WEBLLM_VERSION } from "../llm/webllm.js";
 import {
   createProgressTracker,
@@ -28,11 +29,9 @@ const $ = (id) => document.getElementById(id);
 
 const elements = {
   themeToggle: $("themeToggle"),
-  topModelPill: $("topModelPill"),
   stepper: $("stepper"),
-  modelCardTitle: $("modelCardTitle"),
-  modelCardDetail: $("modelCardDetail"),
   modelStatusDot: $("modelStatusDot"),
+  modelStatusText: $("modelStatusText"),
   modelLoadBtn: $("modelLoadBtn"),
   sideValidationBadge: $("sideValidationBadge"),
   sideValidationText: $("sideValidationText"),
@@ -40,6 +39,7 @@ const elements = {
   sourceBadge: $("sourceBadge"),
   dropzone: $("dropzone"),
   browseBtn: $("browseBtn"),
+  loadSampleBtn: $("loadSampleBtn"),
   fileInput: $("fileInput"),
   sourceKind: $("sourceKind"),
   sourceCount: $("sourceCount"),
@@ -47,8 +47,6 @@ const elements = {
   sheetWrap: $("sheetWrap"),
   sheetSelect: $("sheetSelect"),
   sourceChips: $("sourceChips"),
-  pasteDetails: $("pasteDetails"),
-  sampleInput: $("sampleInput"),
   sourceTabs: $("sourceTabs"),
   sourceDataPanel: $("sourceDataPanel"),
   sourceSchemaPanel: $("sourceSchemaPanel"),
@@ -111,7 +109,6 @@ const elements = {
   actionDot: $("actionDot"),
   etaPill: $("etaPill"),
   generateBtn: $("generateBtn"),
-  loadBtn: $("loadBtn"),
 };
 
 const tracker = createProgressTracker();
@@ -180,7 +177,6 @@ function setStatus(text, kind = "info") {
 function setBusy(busy) {
   state.busy = busy;
   elements.generateBtn.disabled = busy;
-  elements.loadBtn.disabled = busy;
   elements.modelLoadBtn.disabled = busy;
   elements.fileInput.disabled = busy;
   elements.etaPill.textContent = busy ? "working" : state.lastResult ? "complete" : "ready";
@@ -244,7 +240,7 @@ function renderStepper() {
   const summaries = {
     source: state.dataset
       ? `${profileLabel(state.dataset.profile)} · ${state.dataset.records.length} records`
-      : "Choose or paste data",
+      : "Load or upload data",
     options: state.dataset
       ? `${elements.rowCount.value || 10} records · ${elements.formatSelect.value || "output"}`
       : "Model, count and output",
@@ -305,28 +301,19 @@ function scrollToStep(step) {
 function setModelUI(status) {
   const model = state.model ?? elements.modelSelect.value;
   const short = model.replace("-Instruct-q4f16_1-MLC", "").replace("-q4f16_1-MLC", "");
-  elements.topModelPill.textContent =
+  elements.modelStatusText.textContent =
     status === "ready"
-      ? `Model ready · ${short}`
+      ? `Ready · ${short}${state.diagnostics.loadMs ? ` · ${formatDuration(state.diagnostics.loadMs)}` : ""}`
       : status === "loading"
         ? `Loading ${short}…`
         : status === "error"
           ? "Model unavailable"
           : "Model not loaded";
-
   elements.modelStatusDot.className = "status-dot";
-  elements.modelCardTitle.textContent =
-    status === "ready" ? short : status === "loading" ? "Loading model…" : "Not loaded";
-  elements.modelCardDetail.textContent =
-    status === "ready"
-      ? `Cached locally · ${state.diagnostics.loadMs ? `${formatDuration(state.diagnostics.loadMs)} load` : "ready"}`
-      : status === "loading"
-        ? "Downloading or restoring model weights. This only happens once."
-        : "The model downloads once, then loads from browser cache.";
   if (status === "ready") elements.modelStatusDot.classList.add("ready");
   if (status === "loading") elements.modelStatusDot.classList.add("busy");
   if (status === "error") elements.modelStatusDot.classList.add("error");
-  elements.modelLoadBtn.textContent = status === "ready" ? "Reload model" : status === "loading" ? "Loading…" : "Load model";
+  elements.modelLoadBtn.textContent = status === "ready" ? "Reload" : status === "loading" ? "Loading…" : "Load";
 }
 
 function datasetPreviewOrder() {
@@ -347,6 +334,15 @@ function renderSource() {
     elements.sourceMapSummary.textContent = "No map yet.";
     elements.sourceRaw.textContent = "";
     elements.optionProfileBadge.textContent = "Auto-detect";
+    if (elements.formatSelect.options.length === 0) {
+      for (const [value, label] of [["csv", "CSV"], ["json", "JSON"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        elements.formatSelect.append(option);
+      }
+      elements.formatSelect.value = "csv";
+    }
     renderStepper();
     updateEstimate();
     return;
@@ -802,7 +798,10 @@ function renderProgress() {
       stateLabel.className = "phase-status";
       stateLabel.textContent =
         phase.status === "done" ? "done" : phase.status === "error" ? "failed" : phase.status === "active" ? "active" : "";
-      item.append(icon, label, stateLabel);
+      const timeLabel = document.createElement("span");
+      timeLabel.className = "phase-time";
+      timeLabel.textContent = phase.status === "pending" ? "—" : formatDuration(phase.elapsedMs);
+      item.append(icon, label, stateLabel, timeLabel);
       return item;
     }),
   );
@@ -837,7 +836,7 @@ function renderProgress() {
     "aria-valuenow",
     displayProgress === null || displayProgress === undefined ? "0" : String(Math.round(displayProgress * 100)),
   );
-  elements.progressElapsed.textContent = `${snapshot.elapsedLabel} elapsed`;
+  elements.progressElapsed.textContent = `Total ${snapshot.elapsedLabel} elapsed`;
   elements.progressEta.textContent = active ? snapshot.etaLabel ?? "calculating…" : allDone ? "done" : "waiting";
   elements.activityLog.replaceChildren(
     ...snapshot.log.slice(-7).map((entry) => {
@@ -947,7 +946,6 @@ async function loadModel() {
   }
 
   setModelUI("loading");
-  elements.topModelPill.textContent = `Loading ${model}…`;
   setActiveStep("generate");
   startPhase("model", "Loading model weights");
   elements.progressPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1011,44 +1009,39 @@ function xlsxSourceKey(buffer, filename, sheetName) {
   return `xlsx:${filename}:${sheetName}:${hashBuffer(buffer)}`;
 }
 
-async function parseCurrentText() {
-  const text = elements.sampleInput.value.trim();
-  if (!text) throw new Error("Paste a sample or upload a file first.");
-  const key = `text:${state.filename}:${hashString(text)}`;
-
-  if (
-    state.dataset &&
-    state.inputSource === "text" &&
-    state.sourceKey === key &&
-    state.sourceText === text
-  ) {
-    return state.dataset;
-  }
-
-  const changed = state.sourceKey !== key || text !== state.sourceText;
-  const dataset = parseTextInput(text, { filename: state.filename });
-  state.dataset = dataset;
-  state.sourceText = text;
-  state.inputSource = "text";
-  state.xlsxBuffer = null;
-  state.sheets = [];
-  state.sheetName = null;
-  state.sourceKey = key;
-  if (changed) {
-    state.sourcePage = 0;
-    state.originalPage = 0;
-    state.generatedPage = 0;
-    state.resetFormat = true;
-    state.generationCache = null;
-  }
-  return dataset;
-}
-
 function setSample(text, filename = "") {
+  const source = String(text ?? "");
+  if (!source.trim()) {
+    setStatus("The sample is empty.", "error");
+    throw new Error("The sample is empty.");
+  }
+
   state.filename = filename;
-  elements.sampleInput.value = text;
+  const key = `text:${filename}:${hashString(source)}`;
+  const changed = state.sourceKey !== key || state.sourceText !== source;
+
   try {
-    const dataset = parseCurrentText();
+    let dataset = state.dataset;
+    if (changed || state.inputSource !== "text" || !dataset) {
+      dataset = parseTextInput(source, { filename });
+    }
+
+    state.dataset = dataset;
+    state.sourceText = source;
+    state.inputSource = "text";
+    state.xlsxBuffer = null;
+    state.sheets = [];
+    state.sheetName = null;
+    state.sourceKey = key;
+
+    if (changed) {
+      state.sourcePage = 0;
+      state.originalPage = 0;
+      state.generatedPage = 0;
+      state.resetFormat = true;
+      state.generationCache = null;
+    }
+
     state.lastResult = null;
     elements.reviewPanel.classList.add("hidden");
     hideProgress();
@@ -1065,11 +1058,20 @@ function setSample(text, filename = "") {
   }
 }
 
+function loadSampleData() {
+  try {
+    const dataset = setSample(SAMPLE_DATA, SAMPLE_FILENAME);
+    setStatus("Loaded the Kobo sample with latitude/longitude points.", "ok");
+    return dataset;
+  } catch {
+    return null;
+  }
+}
+
 async function setXlsxBuffer(buffer, filename = "") {
   state.filename = filename;
   state.inputSource = "xlsx";
   state.xlsxBuffer = buffer;
-  elements.sampleInput.value = "";
   const parsed = await parseXlsxInput(buffer, { filename });
   state.sheets = parsed.sheets;
   state.sheetName = parsed.sheetName;
@@ -1266,8 +1268,11 @@ async function runGeneration({ force = false } = {}) {
         });
         state.dataset = parsed.dataset;
       }
-    } else {
-      await parseCurrentText();
+    } else if (!state.dataset) {
+      setStatus("Load sample data or upload a file first.", "error");
+      setActiveStep("source");
+      scrollToStep("source");
+      return null;
     }
     renderSource();
 
@@ -1526,6 +1531,10 @@ elements.browseBtn.addEventListener("click", (event) => {
   event.stopPropagation();
   elements.fileInput.click();
 });
+elements.loadSampleBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  loadSampleData();
+});
 elements.fileInput.addEventListener("change", (event) => {
   readFile(event.target.files?.[0]).catch((error) =>
     setStatus(`Could not read the file: ${error.message}`, "error"),
@@ -1536,31 +1545,6 @@ elements.sheetSelect.addEventListener("change", (event) => {
   selectSheet(event.target.value).catch((error) =>
     setStatus(`Could not read the sheet: ${error.message}`, "error"),
   );
-});
-
-elements.sampleInput.addEventListener("input", () => {
-  if (state.inputSource === "xlsx") {
-    state.inputSource = "text";
-    state.xlsxBuffer = null;
-    state.sheets = [];
-    state.sheetName = null;
-    elements.sheetWrap.classList.add("hidden");
-  }
-});
-elements.sampleInput.addEventListener("change", () => {
-  if (state.inputSource === "xlsx") return;
-  try {
-    parseCurrentText();
-    state.lastResult = null;
-    elements.reviewPanel.classList.add("hidden");
-    hideProgress();
-    resetValidationUI();
-    state.activeStep = "source";
-    renderSource();
-    setStatus("Sample updated.", "ok");
-  } catch (error) {
-    setStatus(`Could not parse the sample: ${error.message}`, "error");
-  }
 });
 
 for (const tab of elements.sourceTabs.querySelectorAll(".tab")) {
@@ -1598,12 +1582,6 @@ elements.rowCount.addEventListener("input", updateEstimate);
 elements.generateBtn.addEventListener("click", () => {
   runGeneration().catch(() => {});
 });
-elements.loadBtn.addEventListener("click", () => {
-  setBusy(true);
-  loadModel()
-    .catch(() => {})
-    .finally(() => setBusy(false));
-});
 elements.modelLoadBtn.addEventListener("click", () => {
   setBusy(true);
   loadModel()
@@ -1630,6 +1608,7 @@ window.mockStudio = {
   generate: runGeneration,
   diagnostics,
   parseTextInput,
+  loadSampleData,
   setEngine(engine, model = "fake") {
     state.engine = engine;
     state.model = model;
@@ -1641,11 +1620,6 @@ applyTheme(state.theme);
 setModelUI("idle");
 renderStepper();
 hideProgress();
-
-try {
-  const dataset = parseCurrentText();
-  renderSource();
-  setStatus(`Loaded ${profileLabel(dataset.profile)} example.`, "ok");
-} catch (error) {
-  setStatus(`Could not parse the default sample: ${error.message}`, "error");
-}
+renderSource();
+updateEstimate();
+setStatus("Ready. Load sample data or upload a file.");

@@ -40,7 +40,13 @@ function clampProgress(value) {
 }
 
 export function createProgressTracker({ now = () => performance.now() } = {}) {
-  const phases = PHASES.map((phase) => ({ ...phase, status: "pending", message: "" }));
+  const phases = PHASES.map((phase) => ({
+    ...phase,
+    status: "pending",
+    message: "",
+    elapsedMs: 0,
+    segmentStartedAt: null,
+  }));
   let startedAt = null;
   let activePhase = null;
   let phaseStartedAt = null;
@@ -61,6 +67,10 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     if (!activePhase) return;
     const entry = phase(activePhase);
     if (entry) {
+      if (entry.segmentStartedAt !== null) {
+        entry.elapsedMs += now() - entry.segmentStartedAt;
+        entry.segmentStartedAt = null;
+      }
       entry.status = status;
       if (status === "done") entry.message ||= "Complete";
     }
@@ -76,6 +86,7 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     const entry = phase(id);
     if (entry) {
       entry.status = "active";
+      entry.segmentStartedAt = now();
       entry.message = options.message ?? entry.message ?? "";
     }
     addLog(options.message ?? `Started: ${entry?.label ?? id}`);
@@ -98,6 +109,10 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     if (!id) return;
     const entry = phase(id);
     if (!entry) return;
+    if (entry.segmentStartedAt !== null) {
+      entry.elapsedMs += now() - entry.segmentStartedAt;
+      entry.segmentStartedAt = null;
+    }
     entry.status = "done";
     entry.message = message;
     if (activePhase === id) {
@@ -112,6 +127,10 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     if (!id) return;
     const entry = phase(id);
     if (!entry) return;
+    if (entry.segmentStartedAt !== null) {
+      entry.elapsedMs += now() - entry.segmentStartedAt;
+      entry.segmentStartedAt = null;
+    }
     entry.status = "error";
     entry.message = message;
     if (activePhase === id) activePhase = null;
@@ -122,6 +141,8 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     for (const entry of phases) {
       entry.status = "pending";
       entry.message = "";
+      entry.elapsedMs = 0;
+      entry.segmentStartedAt = null;
     }
     startedAt = null;
     activePhase = null;
@@ -158,8 +179,13 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
     const completed = phases.filter((entry) => entry.status === "done").length;
     const active = activePhase ? phase(activePhase) : null;
     const activeProgress = active ? progress ?? 0 : 0;
+    const phasesSnapshot = phases.map((entry) => ({
+      ...entry,
+      elapsedMs:
+        entry.elapsedMs + (entry.segmentStartedAt !== null ? current - entry.segmentStartedAt : 0),
+    }));
     return {
-      phases: phases.map((entry) => ({ ...entry })),
+      phases: phasesSnapshot,
       activePhase,
       activeLabel: active?.label ?? "",
       activeMessage: active?.message ?? "",
@@ -169,7 +195,9 @@ export function createProgressTracker({ now = () => performance.now() } = {}) {
       etaLabel: activePhase ? formatEta(etaMs()) : null,
       elapsedMs: startedAt === null ? 0 : current - startedAt,
       elapsedLabel: startedAt === null ? "0s" : formatDuration(current - startedAt),
-      phaseElapsedMs: phaseStartedAt === null ? 0 : current - phaseStartedAt,
+      phaseElapsedMs: active
+        ? phasesSnapshot.find((entry) => entry.id === active.id)?.elapsedMs ?? 0
+        : 0,
       overallProgress: phases.length ? (completed + activeProgress) / phases.length : 0,
       overallPercent: formatPercent(phases.length ? (completed + activeProgress) / phases.length : 0),
       log: log.map((entry) => ({

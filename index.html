@@ -23,7 +23,6 @@
     </div>
     <div class="topbar-actions">
       <span class="pill privacy-pill"><span class="dot"></span> Runs locally</span>
-      <span class="pill" id="topModelPill">Model not loaded</span>
       <button class="icon-button" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z"/>
@@ -37,7 +36,7 @@
       <nav class="stepper" id="stepper" aria-label="Workflow steps">
         <button class="step active" data-step="source">
           <span class="step-index">1</span>
-          <span class="step-copy"><strong>Source</strong><small id="stepSourceSummary">Choose or paste data</small></span>
+          <span class="step-copy"><strong>Source</strong><small id="stepSourceSummary">Load or upload data</small></span>
           <span class="step-state" data-state="source"></span>
         </button>
         <button class="step" data-step="options">
@@ -56,16 +55,6 @@
           <span class="step-state" data-state="review"></span>
         </button>
       </nav>
-
-      <section class="side-card">
-        <div class="side-card-head">
-          <span class="side-label">Local model</span>
-          <span class="status-dot" id="modelStatusDot"></span>
-        </div>
-        <strong id="modelCardTitle">Not loaded</strong>
-        <p id="modelCardDetail">The model downloads once, then loads from browser cache.</p>
-        <button class="button secondary small" id="modelLoadBtn">Load model</button>
-      </section>
 
       <section class="side-card">
         <div class="side-card-head">
@@ -99,7 +88,10 @@
                 <path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
               </svg>
               <div><strong>Drop a sample file</strong><span>CSV, TSV, XLSX, JSON or GeoJSON</span></div>
-              <button class="button secondary small" id="browseBtn" type="button">Browse</button>
+              <span class="dropzone-actions">
+                <button class="button secondary small" id="browseBtn" type="button">Browse</button>
+                <button class="button secondary small" id="loadSampleBtn" type="button">Load sample data</button>
+              </span>
               <input id="fileInput" type="file" accept=".csv,.tsv,.tab,.json,.geojson,.xlsx,.xls" hidden>
             </div>
 
@@ -115,14 +107,6 @@
           </div>
 
           <div class="chips" id="sourceChips"></div>
-
-          <details class="paste-details" id="pasteDetails">
-            <summary>Or paste data</summary>
-            <textarea id="sampleInput" spellcheck="false">[
-  {"user_id": "USR-8841", "name": "Elena Rostova", "email": "e.rostova@example.org", "plan": "pro", "monthly_spend": 49.99, "signup_date": "2025-11-04"},
-  {"user_id": "USR-8842", "name": "Marcus Vance", "email": "mvance92@example.com", "plan": "free", "monthly_spend": 0.00, "signup_date": "2026-01-19"}
-]</textarea>
-          </details>
 
           <div class="tabs" id="sourceTabs" role="tablist" aria-label="Source preview">
             <button class="tab active" data-source-tab="data" role="tab">Data</button>
@@ -167,17 +151,22 @@
               <span>Local model</span>
               <select id="modelSelect">
                 <optgroup label="Recommended">
-                  <option value="LFM2.5-1.2B-Instruct-q4f16_1-MLC">LFM 2.5 1.2B · recommended · ~1.0 GB</option>
+                  <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 1.5B · default · ~1.6 GB</option>
                 </optgroup>
-                <optgroup label="Balanced">
-                  <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 1.5B · general · ~1.6 GB</option>
-                  <option value="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 1.5B · structured quality · ~1.6 GB</option>
+                <optgroup label="Alternatives">
+                  <option value="LFM2.5-1.2B-Instruct-q4f16_1-MLC">LFM 2.5 1.2B · ~1.0 GB</option>
+                  <option value="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 1.5B · structured · ~1.6 GB</option>
                 </optgroup>
                 <optgroup label="Fastest">
-                  <option value="Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 0.5B · fastest structured · ~0.9 GB</option>
-                  <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 0.5B · fastest general · ~0.9 GB</option>
+                  <option value="Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 0.5B · ~0.9 GB</option>
+                  <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 0.5B · ~0.9 GB</option>
                 </optgroup>
               </select>
+              <div class="model-status">
+                <span class="status-dot" id="modelStatusDot"></span>
+                <span id="modelStatusText">Model not loaded</span>
+                <button class="button secondary small" id="modelLoadBtn" type="button">Load</button>
+              </div>
             </label>
 
             <div class="field-row">
@@ -308,7 +297,6 @@
       <span class="pill subtle" id="etaPill">ready</span>
     </div>
     <div class="action-buttons">
-      <button class="button secondary" id="loadBtn">Load model</button>
       <button class="button primary" id="generateBtn">Generate mock data</button>
     </div>
   </footer>

@@ -50,6 +50,29 @@ test("tracker moves through phases and exposes an eta", () => {
   assert.equal(tracker.snapshot().phases.find((phase) => phase.id === "generate").status, "done");
 });
 
+test("each phase keeps its own elapsed time and accumulates reruns", () => {
+  let time = 0;
+  const tracker = createProgressTracker({ now: () => time });
+
+  tracker.start("parse");
+  time = 1_000;
+  tracker.complete("parse");
+
+  tracker.start("generate");
+  time = 4_000;
+  let snapshot = tracker.snapshot();
+  assert.equal(snapshot.phases.find((phase) => phase.id === "generate").elapsedMs, 3_000);
+
+  tracker.complete("generate");
+  time = 5_000;
+  tracker.start("generate");
+  time = 7_000;
+  tracker.complete("generate");
+  snapshot = tracker.snapshot();
+  assert.equal(snapshot.phases.find((phase) => phase.id === "generate").elapsedMs, 5_000);
+  assert.equal(snapshot.phaseElapsedMs, 0);
+});
+
 test("tracker records failures and resets", () => {
   const tracker = createProgressTracker({ now: () => 0 });
   tracker.start("model");
