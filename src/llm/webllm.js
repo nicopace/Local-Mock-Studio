@@ -3,7 +3,7 @@
 export const WEBLLM_VERSION = "0.2.89";
 export const WEBLLM_CDN = `https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${WEBLLM_VERSION}/+esm`;
 
-export const DEFAULT_MODEL = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+export const DEFAULT_MODEL = "LFM2.5-1.2B-Instruct-q4f16_1-MLC";
 export const SMALL_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
 
 function contentFromReply(reply) {

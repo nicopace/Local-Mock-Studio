@@ -41,7 +41,7 @@ The map preview uses Leaflet and loads no external tiles by default, so coordina
 
 ### Model cache
 
-The first WebLLM load downloads the model (about 1 GB for the default Qwen 2.5 1.5B). After that it is served from the persistent browser cache.
+The first WebLLM load downloads the model (about 1 GB for the default LFM 2.5 1.2B). After that it is served from the persistent browser cache.
 
 To warm the test cache ahead of time:
 
@@ -169,6 +169,35 @@ npm run test:all
 - the WebLLM regression tests
 
 Requirements for the browser suite: Chrome, WebGPU, and network access for the first model download. The suite serves the app on `http://127.0.0.1:8766` so it does not collide with `npm run serve`. Set `HEADED=1` to watch the browser while it runs.
+
+## Model choices
+
+The app was benchmarked on the table, Kobo CSV, and partner GeoJSON fixtures. All tested models passed validation with zero repairs; the differences are speed and how many values were accepted from the model rather than filled by the local schema engine.
+
+| Model | Avg generation | Model values (table / Kobo / partner) | Verdict |
+|---|---:|---|---|
+| **LFM 2.5 1.2B** | **4.7s** | 13 / 10 / 16 | **Default.** Best speed/quality balance and only ~1 GB VRAM. |
+| Qwen 2.5 1.5B | 6.7s | 9 / 8 / 19 | Solid general fallback; better partner GeoJSON, slower elsewhere. |
+| Qwen 2.5 Coder 1.5B | 11.4s | 17 / 9 / 20 | Best structured output, but noticeably slower on GeoJSON. |
+| Qwen 2.5 Coder 0.5B | 2.5s | 6 / 4 / 10 | Fastest tested; relies more on local fill. |
+| Qwen 2.5 0.5B | 2.9s | 6 / 4 / 15 | Fastest general SLM; better partner GeoJSON than the Coder 0.5B. |
+| MiniCPM5 2B | 31.0s | 15 / 0 / 21 | Excluded: very slow, and Kobo generation fell back entirely to local values. |
+
+The model picker now exposes:
+
+- **Recommended:** LFM 2.5 1.2B
+- **Balanced:** Qwen 2.5 1.5B, Qwen 2.5 Coder 1.5B
+- **Fastest:** Qwen 2.5 Coder 0.5B, Qwen 2.5 0.5B
+
+Qwen 2.5 0.5B remains the fastest general option at ~2.9s average and handles partner GeoJSON better than the 0.5B Coder. The Coder variant is the fastest model tested for structured JSON-style output at ~2.5s average.
+
+To rerun the comparison against the fixtures:
+
+```bash
+npm run benchmark:models
+```
+
+Results are written to `test-results/model-benchmark.json`. The benchmark is manual because it downloads and runs each model. First-load times include the model download; subsequent loads use the browser cache.
 
 ## WebLLM JSON mode and repeated-generation fix
 

@@ -8,6 +8,7 @@
     "test": "node --test tests/unit/*.test.js tests/integration/*.test.js",
     "serve": "node tests/browser/server.mjs",
     "warm:model": "node tests/browser/warm.mjs",
+    "benchmark:models": "node tests/browser/model-benchmark.mjs",
     "test:browser": "node --test --test-timeout=900000 tests/browser/webllm.test.mjs",
     "test:all": "npm test && npm run test:browser"
   },

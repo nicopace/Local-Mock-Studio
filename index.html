@@ -166,9 +166,17 @@
             <label class="field">
               <span>Local model</span>
               <select id="modelSelect">
-                <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 1.5B · ~1.0 GB</option>
-                <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 0.5B · faster</option>
-                <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 1B · ~0.7 GB</option>
+                <optgroup label="Recommended">
+                  <option value="LFM2.5-1.2B-Instruct-q4f16_1-MLC">LFM 2.5 1.2B · recommended · ~1.0 GB</option>
+                </optgroup>
+                <optgroup label="Balanced">
+                  <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 1.5B · general · ~1.6 GB</option>
+                  <option value="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 1.5B · structured quality · ~1.6 GB</option>
+                </optgroup>
+                <optgroup label="Fastest">
+                  <option value="Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 Coder 0.5B · fastest structured · ~0.9 GB</option>
+                  <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 0.5B · fastest general · ~0.9 GB</option>
+                </optgroup>
               </select>
             </label>
 
