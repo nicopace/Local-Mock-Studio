@@ -22,6 +22,7 @@ export async function generateMockData({
   maxRepairRounds = 2,
   useJsonSchema = false,
   existingRows = [],
+  spatialTransform = undefined,
   onPhase = null,
   onToken = null,
 } = {}) {
@@ -62,7 +63,7 @@ export async function generateMockData({
   onPhase?.({ phase: "normalize", message: "Normalizing records to the source schema" });
   let normalized = normalizeRows(rawRows, dataset, rng, requested, { existingRows });
   modelValues += normalized.modelValues;
-  let generated = assembleDataset(dataset, normalized.rows, rng);
+  let generated = assembleDataset(dataset, normalized.rows, rng, { spatialTransform });
   onPhase?.({ phase: "validate", message: "Comparing generated data with the source" });
   let report = validateDataset(dataset, generated, { expectedCount: requested });
 
@@ -85,7 +86,7 @@ export async function generateMockData({
       rawRows = extractRows(response.text);
       normalized = normalizeRows(rawRows, dataset, rng, requested, { existingRows });
       modelValues += normalized.modelValues;
-      generated = assembleDataset(dataset, normalized.rows, rng);
+      generated = assembleDataset(dataset, normalized.rows, rng, { spatialTransform });
       onPhase?.({ phase: "validate", message: "Re-validating the repaired output" });
       report = validateDataset(dataset, generated, { expectedCount: requested });
     } catch (error) {
@@ -106,7 +107,7 @@ export async function generateMockData({
     onPhase?.({ phase: "validate", message: "Applying a local schema repair" });
     const repairRng = createRng(`${seed}:local-repair`);
     normalized = normalizeRows([], dataset, repairRng, requested, { existingRows });
-    generated = assembleDataset(dataset, normalized.rows, repairRng);
+    generated = assembleDataset(dataset, normalized.rows, repairRng, { spatialTransform });
     report = validateDataset(dataset, generated, { expectedCount: requested });
   }
 

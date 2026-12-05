@@ -35,9 +35,11 @@ The page is designed for desktop screens and follows four steps:
 1. **Source** — drop a file or paste data. Preview it as a table, schema, map, or raw text.
 2. **Options** — choose the model, record count, and output format. The page shows an estimated time.
 3. **Generate** — watch the pipeline phases, progress bar, elapsed time, ETA, and activity log.
-4. **Review** — compare original and generated data side by side, or switch to synchronized maps. Download, copy, or regenerate.
+4. **Review** — compare original and generated data side by side, or switch between independently fitted maps. Download, copy, or regenerate.
 
 The map preview uses Leaflet and loads no external tiles by default, so coordinates stay private. The optional OSM basemap is off unless you enable it. A dark mode toggle is available in the top bar.
+
+Generated Geospatial clusters are **relocated**: the whole generated cluster is translated to a new random centroid, while every feature keeps its relative position, distance, bearing, and shape. The source and generated maps fit their own bounds independently. Kobo latitude/longitude points are relocated the same way, and raw `point` strings stay consistent with the split coordinate columns.
 
 ### Model cache
 
@@ -103,7 +105,7 @@ The app avoids repeated work within a session:
 - The parsed sample and inferred schema are reused when the source has not changed.
 - The last successful generation is cached by source fingerprint, profile, and model.
 - Repeating the same parameters returns the cached result instantly. Use **Regenerate** for fresh values.
-- Increasing the record count reuses the existing generated records and generates only the difference, then validates the merged result.
+- Increasing the record count reuses the existing generated records and generates only the difference, then validates the merged result. The reused spatial translation is kept so new features join the same cluster.
 - Decreasing the record count reuses the first N valid records when possible.
 - Changing the output format reuses the records and only re-exports them.
 - Changing the source, worksheet, or model invalidates the cache.
@@ -139,7 +141,8 @@ Validation covers:
 - record count, property names, and top-level dataset type
 - per-field types, nullability, enums, date formats, numeric ranges, and uniqueness
 - novelty: IDs and high-cardinality text must not copy the sample
-- GeoJSON geometry types, coordinate ranges, source bounding box, and polygon ring closure
+- GeoJSON geometry types, coordinate ranges, translated cluster bounding box, and polygon ring closure
+- random cluster relocation, with relative feature relationships preserved
 - Kobo latitude/longitude ranges and raw `point` / split-column consistency
 
 If WebGPU or the model is unavailable, generation falls back to the local schema engine and the status reports that.
@@ -152,7 +155,7 @@ npm run test:browser
 npm run test:all
 ```
 
-`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 50 unit/integration checks.
+`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 56 unit/integration checks.
 
 `npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 13 end-to-end checks:
 
@@ -232,7 +235,7 @@ index.html
 .nojekyll
 .github/workflows/pages.yml
 src/
-  core/        parsing, schema, generation, validation, exporters
+  core/        parsing, schema, generation, validation, exporters, spatial relocation
   llm/         WebLLM and fake engine adapters
   ui/          app wiring, styles, previews, progress/ETA, maps
 tests/

@@ -80,6 +80,8 @@ test("Kobo CSV: generate, validate and export CSV", async () => {
   assert.ok(result.llmCalls >= 1);
   assert.ok(result.modelValues > 0);
   assert.equal(result.llmError, null);
+  assert.equal(result.relocated, true);
+  assert.ok(result.relocationDistance > 0.001);
   assert.equal(result.format, "csv");
   const rows = rowsFromDelimited(result.output);
   assert.equal(rows.length, 3);
@@ -119,6 +121,7 @@ test("partner GeoJSON: mixed geometry generation and validation", async () => {
   assert.equal(result.profile, "partner");
   assert.ok(result.modelValues > 0);
   assert.equal(result.llmError, null);
+  assert.equal(result.relocated, true);
   const value = JSON.parse(result.output);
   assert.equal(value.type, "FeatureCollection");
   assert.equal(value.features.length, 3);
@@ -139,6 +142,7 @@ test("CoMapeo observations: real exporter shape, no $comapeo in output", async (
   assert.equal(result.profile, "comapeo");
   assert.ok(result.modelValues > 0);
   assert.equal(result.llmError, null);
+  assert.equal(result.relocated, true);
   const value = JSON.parse(result.output);
   assert.equal(value.features.length, 3);
   for (const feature of value.features) {
@@ -156,6 +160,7 @@ test("CoMapeo tracks: LineString output", async () => {
   const result = await generate();
   assert.equal(result.ok, true, result.errors.join("; "));
   assert.ok(result.modelValues > 0);
+  assert.equal(result.relocated, true);
   const value = JSON.parse(result.output);
   for (const feature of value.features) {
     assert.equal(feature.geometry.type, "LineString");
@@ -214,6 +219,7 @@ test("generation shows progress phases and both review previews", async () => {
   await page.click("[data-review-tab=map]");
   await page.waitForSelector("#originalMap.leaflet-container", { timeout: 30000 });
   await page.waitForSelector("#generatedMap.leaflet-container", { timeout: 30000 });
+  assert.match(await page.locator("#reviewMapSummary").textContent(), /relocated|independently/i);
   assert.equal(tileRequests.length, 0);
 
   await page.click("[data-review-tab=raw]");

@@ -643,7 +643,7 @@ function renderReview() {
   elements.reviewBadge.textContent = result.report.ok ? "Passed" : "Needs attention";
   elements.reviewBadge.className = `badge ${result.report.ok ? "ok" : "fail"}`;
 
-  elements.reviewSummary.replaceChildren(
+  const summaryChips = [
     chip(profileLabel(result.dataset.profile)),
     chip(`${result.dataset.records.length} records`),
     chip(result.format.toUpperCase()),
@@ -655,7 +655,11 @@ function renderReview() {
     chip(result.modelValues ? `${result.modelValues} model values` : "local schema"),
     chip(result.repairRounds ? `${result.repairRounds} repair round(s)` : "no repair"),
     result.localRepair ? chip("local fallback used", "warn") : chip("validated", "geo"),
-  );
+    result.dataset.spatialTransform
+      ? chip(`relocated ${result.dataset.spatialTransform.distance.toFixed(2)}°`, "geo")
+      : null,
+  ].filter(Boolean);
+  elements.reviewSummary.replaceChildren(...summaryChips);
 
   elements.reviewTablePanel.classList.toggle("hidden", state.reviewTab !== "table");
   elements.reviewMapPanel.classList.toggle("hidden", state.reviewTab !== "map");
@@ -702,6 +706,7 @@ async function renderReviewMaps() {
   if (!result) return;
   const original = buildMapModel(state.dataset);
   const generated = buildMapModel(result.dataset);
+  const relocated = Boolean(result.dataset.spatialTransform);
   const sharedBounds = original.bounds ?? generated.bounds;
 
   elements.originalMapCount.textContent = original.empty ? "no features" : `${original.featureCount} features`;
@@ -709,9 +714,11 @@ async function renderReviewMaps() {
   elements.reviewMapSummary.textContent =
     original.empty && generated.empty
       ? "No mappable geometry in this dataset."
-      : "Both maps use the same bounds for comparison.";
+      : relocated
+        ? `Maps fit each dataset independently. The generated cluster was relocated by ${result.dataset.spatialTransform.distance.toFixed(2)}°.`
+        : "Both maps use the same bounds for comparison.";
 
-  const renderPane = async (container, model, countElement) => {
+  const renderPane = async (container, model, bounds) => {
     if (model.empty) {
       destroyMap(container);
       container.replaceChildren(emptyState("No mappable geometry."));
@@ -719,7 +726,7 @@ async function renderReviewMaps() {
     }
     try {
       await renderMap(container, model, {
-        bounds: sharedBounds,
+        bounds,
         basemap: elements.reviewBasemapToggle.checked,
       });
     } catch (error) {
@@ -727,8 +734,8 @@ async function renderReviewMaps() {
     }
   };
 
-  await renderPane(elements.originalMap, original);
-  await renderPane(elements.generatedMap, generated);
+  await renderPane(elements.originalMap, original, original.bounds ?? sharedBounds);
+  await renderPane(elements.generatedMap, generated, generated.bounds ?? sharedBounds);
 }
 
 function resetValidationUI() {
@@ -1159,7 +1166,7 @@ function makeBatchCallbacks(expectedChars) {
   };
 }
 
-async function generateBatch({ count, existingRows = [], expectedChars }) {
+async function generateBatch({ count, existingRows = [], expectedChars, spatialTransform = undefined }) {
   return generateMockData({
     dataset: state.dataset,
     count,
@@ -1168,11 +1175,13 @@ async function generateBatch({ count, existingRows = [], expectedChars }) {
     seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
     useJsonSchema: false,
     existingRows,
+    spatialTransform,
     ...makeBatchCallbacks(expectedChars),
   });
 }
 
 function summarizeResult(result, extras = {}) {
+  const spatialTransform = result.dataset.spatialTransform ?? result.dataset.geometry?.spatialTransform;
   return {
     ok: result.report.ok,
     errors: result.report.errors.map((error) => error.message),
@@ -1192,6 +1201,8 @@ function summarizeResult(result, extras = {}) {
     chars: result.chars ?? state.generationChars,
     cached: Boolean(result.cached),
     reusedCount: result.reusedCount ?? 0,
+    relocated: Boolean(spatialTransform),
+    relocationDistance: spatialTransform?.distance ?? 0,
     ...extras,
   };
 }
@@ -1324,6 +1335,7 @@ async function runGeneration({ force = false } = {}) {
       count: batchCount,
       existingRows: reuseBase ? reuseBase.dataset.records : [],
       expectedChars: expectedGenerationChars(batchCount),
+      spatialTransform: reuseBase?.dataset.spatialTransform,
     });
     let reusedCount = 0;
     let result = batch;
@@ -1469,6 +1481,8 @@ function diagnostics() {
           localRepair: state.lastResult.localRepair,
           cached: Boolean(state.lastResult.cached),
           reusedCount: state.lastResult.reusedCount ?? 0,
+          relocated: Boolean(state.lastResult.dataset.spatialTransform),
+          relocationDistance: state.lastResult.dataset.spatialTransform?.distance ?? 0,
         }
       : null,
     progress: tracker.snapshot(),

@@ -10,7 +10,13 @@ import {
 } from "./profiles.js";
 import { generateGeometry } from "./geometry.js";
 import { sampleValue } from "./sample.js";
-import { needsNovelty } from "./rules.js";
+import { needsNovelty, isCoordinateField } from "./rules.js";
+import {
+  createSpatialTransform,
+  tableBounds,
+  translateGeometry,
+  translateRows,
+} from "./spatial.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,9 +56,14 @@ export function isValidValue(value, field) {
   }
 
   if (typeof value === "number") {
-    const identifier = /(^|[_$])(id|uuid|code|key|ref)$/i.test(field.name) || /id$/i.test(field.name);
-    if (!identifier && Number.isFinite(field.min) && value < field.min) return false;
-    if (!identifier && Number.isFinite(field.max) && value > field.max) return false;
+    if (isCoordinateField(field.name)) {
+      if (/(latitude|lat)$/i.test(field.name) && Math.abs(value) > 90) return false;
+      if (/(longitude|lon)$/i.test(field.name) && Math.abs(value) > 180) return false;
+    } else {
+      const identifier = /(^|[_$])(id|uuid|code|key|ref)$/i.test(field.name) || /id$/i.test(field.name);
+      if (!identifier && Number.isFinite(field.min) && value < field.min) return false;
+      if (!identifier && Number.isFinite(field.max) && value > field.max) return false;
+    }
     if (field.integer && !Number.isInteger(value)) return false;
   }
 
@@ -176,16 +187,46 @@ export function normalizeRows(rawRows, dataset, rng, count, options = {}) {
   return { rows, filled, modelValues };
 }
 
-export function assembleDataset(source, rows, rng) {
+export function assembleDataset(source, rows, rng, options = {}) {
   if (source.kind === "table") {
-    return { ...source, records: rows, count: rows.length };
+    const bounds = tableBounds(source);
+    const spatialTransform =
+      options.spatialTransform !== undefined
+        ? options.spatialTransform
+        : bounds
+          ? createSpatialTransform({ bbox: bounds }, rng)
+          : null;
+    return {
+      ...source,
+      records: translateRows(rows, source.fields, spatialTransform),
+      count: rows.length,
+      spatialTransform,
+    };
   }
+
+  const spatialTransform = source.geometry?.bbox
+    ? options.spatialTransform !== undefined
+      ? options.spatialTransform
+      : createSpatialTransform(source.geometry, rng)
+    : null;
 
   const features = rows.map((properties) => ({
     type: "Feature",
     properties,
-    geometry: generateGeometry(source.geometry, rng),
+    geometry: translateGeometry(generateGeometry(source.geometry, rng), spatialTransform),
   }));
 
-  return { ...source, records: features, count: features.length };
+  return {
+    ...source,
+    records: features,
+    count: features.length,
+    spatialTransform,
+    geometry: source.geometry
+      ? {
+          ...source.geometry,
+          bbox: spatialTransform?.bbox ?? source.geometry.bbox,
+          spatialTransform,
+        }
+      : source.geometry,
+  };
 }

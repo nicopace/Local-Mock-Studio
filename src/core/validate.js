@@ -5,7 +5,7 @@ import { parseDateValue, isDateOnly, isDateTime } from "./dates.js";
 import { comparableFields, getGeometryColumns } from "./profiles.js";
 import { isValidValue } from "./normalize.js";
 import { validateGeometry } from "./geometry.js";
-import { isIdentifierField as isIdentifier, needsNovelty } from "./rules.js";
+import { isIdentifierField as isIdentifier, needsNovelty, isCoordinateField } from "./rules.js";
 
 function stable(value) {
   if (value === null || value === undefined) return "null";
@@ -87,7 +87,7 @@ function validateField(field, values) {
     }
   }
 
-  if (typeof nonNull[0] === "number" && !isIdentifier(field)) {
+  if (typeof nonNull[0] === "number" && !isIdentifier(field) && !isCoordinateField(field.name)) {
     const outOfRange = nonNull.filter((value) => {
       if (Number.isFinite(field.min) && value < field.min) return true;
       if (Number.isFinite(field.max) && value > field.max) return true;
@@ -137,7 +137,7 @@ function validateField(field, values) {
   return checks;
 }
 
-function validateKoboGeometry(dataset, rows) {
+function validateTableGeometry(dataset, rows) {
   const checks = [];
   const fields = comparableFields(dataset);
   for (const column of getGeometryColumns(fields)) {
@@ -247,8 +247,9 @@ export function validateDataset(source, generated, options = {}) {
     );
 
     const geometryErrors = [];
+    const geometryProfile = generated.geometry ?? source.geometry;
     for (const feature of generated.records) {
-      const errors = validateGeometry(feature.geometry, source.geometry);
+      const errors = validateGeometry(feature.geometry, geometryProfile);
       if (errors.length) geometryErrors.push(...errors);
     }
     checks.push(
@@ -261,8 +262,28 @@ export function validateDataset(source, generated, options = {}) {
         { examples: [...new Set(geometryErrors)].slice(0, 5) },
       ),
     );
-  } else if (source.profile === "kobo") {
-    checks.push(...validateKoboGeometry(source, generatedRows));
+
+    if (generated.spatialTransform || generated.geometry?.spatialTransform) {
+      const transform = generated.spatialTransform ?? generated.geometry.spatialTransform;
+      checks.push(
+        makeCheck(
+          "geojson:relocated",
+          true,
+          `Generated cluster was relocated by ${transform.distance.toFixed(2)}° while preserving relative positions`,
+        ),
+      );
+    }
+  } else if (source.geoColumns?.length) {
+    checks.push(...validateTableGeometry(source, generatedRows));
+    if (generated.spatialTransform) {
+      checks.push(
+        makeCheck(
+          "table:relocated",
+          true,
+          `Generated points were relocated by ${generated.spatialTransform.distance.toFixed(2)}° while preserving relative positions`,
+        ),
+      );
+    }
   }
 
   // Successful field checks are useful in the UI, but keep the report short.
