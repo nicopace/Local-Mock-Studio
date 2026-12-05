@@ -222,6 +222,59 @@ test("generation shows progress phases and both review previews", async () => {
   await page.click("[data-review-tab=table]");
 });
 
+test("repeated generation on the same sample works and reuses rows", async () => {
+  await setSample("table.json");
+  await page.evaluate(() => {
+    document.getElementById("rowCount").value = "2";
+    document.getElementById("formatSelect").value = "json";
+  });
+  const first = await generate();
+  assert.equal(first.ok, true, first.errors.join("; "));
+  assert.equal(first.records, 2);
+
+  await page.evaluate(() => {
+    document.getElementById("rowCount").value = "5";
+  });
+  const increased = await generate();
+  assert.equal(increased.ok, true, increased.errors.join("; "));
+  assert.equal(increased.records, 5);
+  assert.equal(increased.cached, false);
+  assert.equal(increased.reusedCount, 2);
+
+  const cached = await generate();
+  assert.equal(cached.ok, true, cached.errors.join("; "));
+  assert.equal(cached.cached, true);
+  assert.equal(cached.records, 5);
+  assert.equal(cached.llmCalls, 0);
+
+  await page.evaluate(() => {
+    document.getElementById("rowCount").value = "2";
+  });
+  const truncated = await generate();
+  assert.equal(truncated.cached, true);
+  assert.equal(truncated.records, 2);
+});
+
+test("Regenerate forces a fresh run", async () => {
+  await page.click("#regenerateBtn");
+  await page.waitForFunction(
+    () => {
+      const diagnostics = window.mockStudio.diagnostics();
+      return (
+        !document.getElementById("generateBtn").disabled &&
+        diagnostics.lastResult &&
+        diagnostics.lastResult.cached === false
+      );
+    },
+    null,
+    { timeout: 180000 },
+  );
+  const summary = await page.evaluate(() => window.mockStudio.diagnostics().lastResult);
+  assert.equal(summary.records, 2);
+  assert.equal(summary.cached, false);
+  assert.ok(summary.llmCalls > 0);
+});
+
 test("theme toggle switches between light and dark", async () => {
   const initial = await page.evaluate(() => document.documentElement.dataset.theme);
   await page.click("#themeToggle");

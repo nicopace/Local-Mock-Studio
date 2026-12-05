@@ -1,8 +1,11 @@
 import { parseTextInput } from "../core/parse.js";
 import { parseXlsxInput } from "../core/xlsx.js";
 import { generateMockData } from "../core/pipeline.js";
-import { outputFormats, defaultOutputFormat } from "../core/exporters.js";
+import { outputFormats, defaultOutputFormat, exportDataset } from "../core/exporters.js";
 import { comparableFields, llmFields, profileLabel } from "../core/profiles.js";
+import { validateDataset } from "../core/validate.js";
+import { cacheMatches, mergeDatasets, truncateDataset, reuseMode } from "../core/reuse.js";
+import { hashString } from "../core/rng.js";
 import { createWebLLMEngine, DEFAULT_MODEL, WEBLLM_VERSION } from "../llm/webllm.js";
 import {
   createProgressTracker,
@@ -137,6 +140,8 @@ const state = {
   ticker: null,
   generationChars: 0,
   generationStartedAt: null,
+  sourceKey: null,
+  generationCache: null,
   resetFormat: true,
   theme: readTheme(),
 };
@@ -249,7 +254,13 @@ function renderStepper() {
         ? "Complete"
         : "Run and validate",
     review: state.lastResult
-      ? `${state.lastResult.report.ok ? "Passed" : "Needs attention"} · ${state.lastResult.dataset.records.length} rows`
+      ? `${state.lastResult.report.ok ? "Passed" : "Needs attention"} · ${
+          state.lastResult.cached
+            ? "cached"
+            : state.lastResult.reusedCount
+              ? `reused ${state.lastResult.reusedCount}`
+              : `${state.lastResult.dataset.records.length} rows`
+        }`
       : "Compare and download",
   };
 
@@ -636,6 +647,11 @@ function renderReview() {
     chip(profileLabel(result.dataset.profile)),
     chip(`${result.dataset.records.length} records`),
     chip(result.format.toUpperCase()),
+    result.cached
+      ? chip("cached result", "geo")
+      : result.reusedCount
+        ? chip(`reused ${result.reusedCount}`, "geo")
+        : chip("fresh run"),
     chip(result.modelValues ? `${result.modelValues} model values` : "local schema"),
     chip(result.repairRounds ? `${result.repairRounds} repair round(s)` : "no repair"),
     result.localRepair ? chip("local fallback used", "warn") : chip("validated", "geo"),
@@ -842,13 +858,39 @@ function updateEstimate() {
   const profile = dataset.profile;
   const llmCount = llmFields(dataset).length;
   const calibration = readCalibration();
+  const cache = state.generationCache;
+  const canReuse = cacheMatches(cache, {
+    sourceKey: state.sourceKey,
+    model,
+    profile,
+  });
+  const cachedCount = cache?.dataset?.records.length ?? 0;
+  let generationCount = count;
+  let reusePrefix = "";
+
+  if (canReuse) {
+    const mode = reuseMode(cache, count);
+    if (mode === "exact" || mode === "truncate") {
+      elements.estimateHint.textContent = "instant";
+      elements.estimateDetail.textContent =
+        mode === "exact"
+          ? `Reuse all ${cachedCount} cached records. Use Regenerate for fresh values.`
+          : `Reuse the first ${count} of ${cachedCount} cached records.`;
+      return;
+    }
+    if (mode === "delta") {
+      generationCount = count - cachedCount;
+      reusePrefix = `Reuse ${cachedCount} · `;
+    }
+  }
+
   const charsPerRecord = estimateCharsPerRecord({
     calibration,
     model,
     profile,
     fallback: Math.max(1, llmCount) * 36,
   });
-  const estimatedChars = Math.max(400, count * charsPerRecord);
+  const estimatedChars = Math.max(400, generationCount * charsPerRecord);
   const generation = estimateGenerationMs({
     calibration,
     model,
@@ -861,7 +903,7 @@ function updateEstimate() {
     : estimateModelLoadMs({ calibration, model, profile });
 
   if (llmCount === 0) {
-    elements.estimateHint.textContent = "fast (local)";
+    elements.estimateHint.textContent = canReuse ? "instant / local" : "fast (local)";
     elements.estimateDetail.textContent = "No textual fields need the model; structure is generated locally.";
     return;
   }
@@ -872,19 +914,21 @@ function updateEstimate() {
       : modelLoad !== null
         ? `~${formatDuration(modelLoad)} model`
         : "calculating…";
-    elements.estimateDetail.textContent = modelReady
-      ? "Generation speed is calibrated after the first run."
-      : "The first run downloads the model and calibrates generation speed.";
+    elements.estimateDetail.textContent = canReuse
+      ? `${reusePrefix}generation speed is calibrated after the first run.`
+      : modelReady
+        ? "Generation speed is calibrated after the first run."
+        : "The first run downloads the model and calibrates generation speed.";
     return;
   }
 
   const total = generation + (modelLoad ?? 0);
   elements.estimateHint.textContent = total < 1000 ? "<1s" : `~${formatDuration(total)}`;
   elements.estimateDetail.textContent = modelReady
-    ? `Generation ~${formatDuration(generation)} · model cached`
+    ? `${reusePrefix}generation ~${formatDuration(generation)} · model cached`
     : modelLoad !== null
-      ? `Model ~${formatDuration(modelLoad)} + generation ~${formatDuration(generation)}`
-      : `Generation ~${formatDuration(generation)} + model load on first run`;
+      ? `${reusePrefix}model ~${formatDuration(modelLoad)} + generation ~${formatDuration(generation)}`
+      : `${reusePrefix}generation ~${formatDuration(generation)} + model load on first run`;
 }
 
 async function loadModel() {
@@ -946,10 +990,35 @@ async function loadModel() {
   }
 }
 
+function hashBuffer(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let hash = 2166136261;
+  for (const byte of bytes) {
+    hash ^= byte;
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function xlsxSourceKey(buffer, filename, sheetName) {
+  return `xlsx:${filename}:${sheetName}:${hashBuffer(buffer)}`;
+}
+
 async function parseCurrentText() {
   const text = elements.sampleInput.value.trim();
   if (!text) throw new Error("Paste a sample or upload a file first.");
-  const changed = text !== state.sourceText;
+  const key = `text:${state.filename}:${hashString(text)}`;
+
+  if (
+    state.dataset &&
+    state.inputSource === "text" &&
+    state.sourceKey === key &&
+    state.sourceText === text
+  ) {
+    return state.dataset;
+  }
+
+  const changed = state.sourceKey !== key || text !== state.sourceText;
   const dataset = parseTextInput(text, { filename: state.filename });
   state.dataset = dataset;
   state.sourceText = text;
@@ -957,11 +1026,13 @@ async function parseCurrentText() {
   state.xlsxBuffer = null;
   state.sheets = [];
   state.sheetName = null;
+  state.sourceKey = key;
   if (changed) {
     state.sourcePage = 0;
     state.originalPage = 0;
     state.generatedPage = 0;
     state.resetFormat = true;
+    state.generationCache = null;
   }
   return dataset;
 }
@@ -997,11 +1068,13 @@ async function setXlsxBuffer(buffer, filename = "") {
   state.sheetName = parsed.sheetName;
   state.dataset = parsed.dataset;
   state.sourceText = "";
+  state.sourceKey = xlsxSourceKey(buffer, filename, parsed.sheetName);
   state.lastResult = null;
   state.sourcePage = 0;
   state.originalPage = 0;
   state.generatedPage = 0;
   state.resetFormat = true;
+  state.generationCache = null;
   elements.reviewPanel.classList.add("hidden");
   hideProgress();
   resetValidationUI();
@@ -1019,10 +1092,12 @@ async function selectSheet(sheetName) {
   });
   state.dataset = parsed.dataset;
   state.sheetName = parsed.sheetName;
+  state.sourceKey = xlsxSourceKey(state.xlsxBuffer, state.filename, parsed.sheetName);
   state.lastResult = null;
   state.originalPage = 0;
   state.generatedPage = 0;
   state.resetFormat = true;
+  state.generationCache = null;
   elements.reviewPanel.classList.add("hidden");
   resetValidationUI();
   renderSource();
@@ -1053,7 +1128,122 @@ function expectedGenerationChars(count) {
   return Math.max(400, count * charsPerRecord);
 }
 
-async function runGeneration() {
+function makeBatchCallbacks(expectedChars) {
+  return {
+    onPhase: ({ phase, message }) => {
+      if (phase === "generate") {
+        if (tracker.snapshot().activePhase !== "generate") startPhase("generate", message);
+        else updatePhase(message);
+        setStatus("Generating records with the local model.", "busy");
+      } else if (phase === "normalize") {
+        updatePhase(message);
+      } else if (phase === "validate") {
+        completePhase("generate", "Records received");
+        if (tracker.snapshot().activePhase !== "validate") startPhase("validate", message);
+        else updatePhase(message);
+        setStatus("Validating generated data against the sample.", "busy");
+      } else if (phase === "repair") {
+        updatePhase(message);
+        setStatus("Repairing the generated output.", "busy");
+      } else if (phase === "export") {
+        completePhase("validate", "Validation complete");
+        startPhase("export", message);
+        setStatus("Preparing the output file.", "busy");
+      }
+    },
+    onToken: ({ chars }) => {
+      if (tracker.snapshot().activePhase !== "generate") return;
+      state.generationChars = Math.max(state.generationChars, chars);
+      updatePhase(`${chars} characters`, Math.min(0.97, chars / expectedChars));
+    },
+  };
+}
+
+async function generateBatch({ count, existingRows = [], expectedChars }) {
+  return generateMockData({
+    dataset: state.dataset,
+    count,
+    format: elements.formatSelect.value || defaultOutputFormat(state.dataset),
+    engine: state.engine,
+    seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
+    useJsonSchema: false,
+    existingRows,
+    ...makeBatchCallbacks(expectedChars),
+  });
+}
+
+function summarizeResult(result, extras = {}) {
+  return {
+    ok: result.report.ok,
+    errors: result.report.errors.map((error) => error.message),
+    checks: result.report.checks.map((check) => ({ ok: check.ok, message: check.message })),
+    output: result.output,
+    format: result.format,
+    profile: result.dataset.profile,
+    kind: result.dataset.kind,
+    records: result.dataset.records.length,
+    llmCalls: result.llmCalls ?? 0,
+    modelValues: result.modelValues ?? 0,
+    grammarFallback: result.grammarFallback ?? false,
+    repairRounds: result.repairRounds ?? 0,
+    localRepair: result.localRepair ?? false,
+    llmError: result.llmError ?? null,
+    generationMs: result.generationMs ?? 0,
+    chars: result.chars ?? state.generationChars,
+    cached: Boolean(result.cached),
+    reusedCount: result.reusedCount ?? 0,
+    ...extras,
+  };
+}
+
+function finishCachedResult(cache, count, format) {
+  const mode = reuseMode(cache, count);
+  let dataset;
+  let report;
+
+  if (mode === "exact") {
+    dataset = cache.dataset;
+    report = cache.report ?? cache.result?.report;
+  } else if (mode === "truncate") {
+    dataset = truncateDataset(cache.dataset, count);
+    report = validateDataset(state.dataset, dataset, { expectedCount: count });
+  } else {
+    return null;
+  }
+
+  if (!report.ok) return null;
+
+  const result = {
+    ...cache.result,
+    dataset,
+    report,
+    output: exportDataset(dataset, format),
+    format,
+    cached: true,
+    reusedCount: dataset.records.length,
+    llmCalls: 0,
+    generationMs: 0,
+    chars: 0,
+  };
+
+  state.lastResult = result;
+  state.activeStep = "review";
+  hideProgress();
+  renderReview();
+  renderStepper();
+  elements.reviewPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  elements.etaPill.textContent = "cached";
+  setStatus(
+    mode === "exact"
+      ? `Reused cached result: ${dataset.records.length} records. Use Regenerate for fresh values.`
+      : `Reused ${dataset.records.length} of ${cache.dataset.records.length} cached records.`,
+    "ok",
+  );
+  updateEstimate();
+  return summarizeResult(result);
+}
+
+async function runGeneration({ force = false } = {}) {
   if (state.busy) return null;
 
   try {
@@ -1069,6 +1259,27 @@ async function runGeneration() {
       await parseCurrentText();
     }
     renderSource();
+
+    const count = Number(elements.rowCount.value) || 10;
+    const format = elements.formatSelect.value || defaultOutputFormat(state.dataset);
+    const selectedModel = elements.modelSelect.value || DEFAULT_MODEL;
+    const cache = state.generationCache;
+    const canReuse =
+      !force &&
+      cacheMatches(cache, {
+        sourceKey: state.sourceKey,
+        model: selectedModel,
+        profile: state.dataset.profile,
+      });
+
+    if (canReuse) {
+      const reused = finishCachedResult(cache, count, format);
+      if (reused) return reused;
+    }
+
+    const reuseBase =
+      canReuse && cache && count > cache.dataset.records.length ? cache : null;
+    const batchCount = reuseBase ? count - reuseBase.dataset.records.length : count;
 
     tracker.reset();
     state.progressVisible = true;
@@ -1102,58 +1313,85 @@ async function runGeneration() {
       setStatus("Model unavailable. Generating with the local schema engine.", "error");
     }
 
-    startPhase("generate", "Generating records");
+    startPhase(
+      "generate",
+      reuseBase ? `Generating ${batchCount} new records` : "Generating records",
+    );
     state.generationChars = 0;
     state.generationStartedAt = performance.now();
-    const expectedChars = expectedGenerationChars(Number(elements.rowCount.value) || 10);
 
-    const result = await generateMockData({
-      dataset: state.dataset,
-      count: Number(elements.rowCount.value) || 10,
-      format: elements.formatSelect.value || defaultOutputFormat(state.dataset),
-      engine,
-      seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
-      useJsonSchema: true,
-      onPhase: ({ phase, message }) => {
-        if (phase === "generate") {
-          if (tracker.snapshot().activePhase !== "generate") startPhase("generate", message);
-          else updatePhase(message);
-          setStatus("Generating records with the local model.", "busy");
-        } else if (phase === "normalize") {
-          updatePhase(message);
-        } else if (phase === "validate") {
-          completePhase("generate", "Records received");
-          if (tracker.snapshot().activePhase !== "validate") startPhase("validate", message);
-          else updatePhase(message);
-          setStatus("Validating generated data against the sample.", "busy");
-        } else if (phase === "repair") {
-          updatePhase(message);
-          setStatus("Repairing the generated output.", "busy");
-        } else if (phase === "export") {
-          completePhase("validate", "Validation complete");
-          startPhase("export", message);
-          setStatus("Preparing the output file.", "busy");
-        }
-      },
-      onToken: ({ chars }) => {
-        if (tracker.snapshot().activePhase !== "generate") return;
-        state.generationChars = Math.max(state.generationChars, chars);
-        updatePhase(`${chars} characters`, Math.min(0.97, chars / expectedChars));
-      },
+    let batch = await generateBatch({
+      count: batchCount,
+      existingRows: reuseBase ? reuseBase.dataset.records : [],
+      expectedChars: expectedGenerationChars(batchCount),
     });
+    let reusedCount = 0;
+    let result = batch;
+
+    if (reuseBase) {
+      const mergedDataset = mergeDatasets(reuseBase.dataset, batch.dataset);
+      const mergedReport = validateDataset(state.dataset, mergedDataset, {
+        expectedCount: count,
+      });
+
+      if (mergedReport.ok) {
+        reusedCount = reuseBase.dataset.records.length;
+        result = {
+          ...batch,
+          dataset: mergedDataset,
+          report: mergedReport,
+          output: exportDataset(mergedDataset, format),
+          format,
+          reusedCount,
+        };
+        completeIfNeeded("generate", "Delta received");
+        completeIfNeeded("validate", "Merged output passed");
+        completeIfNeeded("export", "Ready");
+      } else {
+        startPhase("generate", "Merged validation failed; rebuilding all records");
+        state.generationChars = 0;
+        state.generationStartedAt = performance.now();
+        batch = await generateBatch({
+          count,
+          existingRows: [],
+          expectedChars: expectedGenerationChars(count),
+        });
+        result = batch;
+        reusedCount = 0;
+      }
+    }
 
     const generationMs = performance.now() - state.generationStartedAt;
+    result = {
+      ...result,
+      dataset: result.dataset,
+      output: exportDataset(result.dataset, format),
+      format,
+      generationMs,
+      reusedCount,
+      cached: false,
+    };
+
     state.lastResult = result;
     completeIfNeeded("generate", "Records received");
     completeIfNeeded("validate", result.report.ok ? "Passed" : "Issues reported");
     completeIfNeeded("export", "Ready");
     state.activeStep = "review";
+    state.generationCache = result.report.ok
+      ? {
+          sourceKey: state.sourceKey,
+          model: engine ? selectedModel : "local",
+          profile: state.dataset.profile,
+          dataset: result.dataset,
+          result,
+        }
+      : null;
 
     recordCalibration({
-      model: state.model ?? "local",
+      model: engine ? state.model : "local",
       profile: state.dataset.profile,
       chars: state.generationChars || result.output.length,
-      records: result.dataset.records.length,
+      records: Math.max(1, result.dataset.records.length - reusedCount),
       generationMs,
     });
 
@@ -1163,29 +1401,14 @@ async function runGeneration() {
     elements.reviewPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     setStatus(
       result.report.ok
-        ? `Done. ${result.dataset.records.length} records generated and validated in ${formatDuration(generationMs)}${engine ? "" : " using the local schema fallback"}.`
+        ? reusedCount
+          ? `Reused ${reusedCount} records and generated ${result.dataset.records.length - reusedCount} new records in ${formatDuration(generationMs)}.`
+          : `Done. ${result.dataset.records.length} records generated and validated in ${formatDuration(generationMs)}${engine ? "" : " using the local schema fallback"}.`
         : `Generated data has ${result.report.errors.length} validation issue(s).`,
       result.report.ok ? "ok" : "error",
     );
 
-    return {
-      ok: result.report.ok,
-      errors: result.report.errors.map((error) => error.message),
-      checks: result.report.checks.map((check) => ({ ok: check.ok, message: check.message })),
-      output: result.output,
-      format: result.format,
-      profile: result.dataset.profile,
-      kind: result.dataset.kind,
-      records: result.dataset.records.length,
-      llmCalls: result.llmCalls,
-      modelValues: result.modelValues,
-      grammarFallback: result.grammarFallback,
-      repairRounds: result.repairRounds,
-      localRepair: result.localRepair,
-      llmError: result.llmError,
-      generationMs,
-      chars: state.generationChars,
-    };
+    return summarizeResult(result, { generationMs });
   } catch (error) {
     failPhase(tracker.snapshot().activePhase ?? "generate", error.message);
     setStatus(`Error: ${error.message}`, "error");
@@ -1238,11 +1461,14 @@ function diagnostics() {
       ? {
           ok: state.lastResult.report.ok,
           format: state.lastResult.format,
+          records: state.lastResult.dataset.records.length,
           llmCalls: state.lastResult.llmCalls,
           modelValues: state.lastResult.modelValues,
           grammarFallback: state.lastResult.grammarFallback,
           repairRounds: state.lastResult.repairRounds,
           localRepair: state.lastResult.localRepair,
+          cached: Boolean(state.lastResult.cached),
+          reusedCount: state.lastResult.reusedCount ?? 0,
         }
       : null,
     progress: tracker.snapshot(),
@@ -1349,6 +1575,7 @@ elements.reviewBasemapToggle.addEventListener("change", () => renderReviewMaps()
 elements.modelSelect.addEventListener("change", () => {
   state.engine = null;
   state.model = null;
+  state.generationCache = null;
   setModelUI("idle");
   updateEstimate();
 });
@@ -1374,7 +1601,7 @@ elements.copyBtn.addEventListener("click", () => {
 });
 elements.downloadBtn.addEventListener("click", download);
 elements.regenerateBtn.addEventListener("click", () => {
-  runGeneration().catch(() => {});
+  runGeneration({ force: true }).catch(() => {});
 });
 
 // Test and automation API --------------------------------------------------

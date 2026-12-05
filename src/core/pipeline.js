@@ -20,7 +20,8 @@ export async function generateMockData({
   engine = null,
   seed = 1,
   maxRepairRounds = 2,
-  useJsonSchema = true,
+  useJsonSchema = false,
+  existingRows = [],
   onPhase = null,
   onToken = null,
 } = {}) {
@@ -59,7 +60,7 @@ export async function generateMockData({
   }
 
   onPhase?.({ phase: "normalize", message: "Normalizing records to the source schema" });
-  let normalized = normalizeRows(rawRows, dataset, rng, requested);
+  let normalized = normalizeRows(rawRows, dataset, rng, requested, { existingRows });
   modelValues += normalized.modelValues;
   let generated = assembleDataset(dataset, normalized.rows, rng);
   onPhase?.({ phase: "validate", message: "Comparing generated data with the source" });
@@ -82,7 +83,7 @@ export async function generateMockData({
       grammarFallback = grammarFallback || Boolean(response.fellBack);
       lastText = response.text;
       rawRows = extractRows(response.text);
-      normalized = normalizeRows(rawRows, dataset, rng, requested);
+      normalized = normalizeRows(rawRows, dataset, rng, requested, { existingRows });
       modelValues += normalized.modelValues;
       generated = assembleDataset(dataset, normalized.rows, rng);
       onPhase?.({ phase: "validate", message: "Re-validating the repaired output" });
@@ -104,7 +105,7 @@ export async function generateMockData({
     lastModelRecords = generated.records;
     onPhase?.({ phase: "validate", message: "Applying a local schema repair" });
     const repairRng = createRng(`${seed}:local-repair`);
-    normalized = normalizeRows([], dataset, repairRng, requested);
+    normalized = normalizeRows([], dataset, repairRng, requested, { existingRows });
     generated = assembleDataset(dataset, normalized.rows, repairRng);
     report = validateDataset(dataset, generated, { expectedCount: requested });
   }

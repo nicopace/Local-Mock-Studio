@@ -95,6 +95,21 @@ This serves the whole repository, including tests. The Actions workflow is prefe
 - Node tests can run in GitHub Actions. Real WebLLM browser tests require WebGPU and are better run locally or on a GPU runner.
 - For a custom domain, add a `CNAME` file and configure the domain in **Settings → Pages**. HTTPS is handled by GitHub.
 
+## Reuse and caching
+
+The app avoids repeated work within a session:
+
+- The loaded WebLLM model stays in memory.
+- The parsed sample and inferred schema are reused when the source has not changed.
+- The last successful generation is cached by source fingerprint, profile, and model.
+- Repeating the same parameters returns the cached result instantly. Use **Regenerate** for fresh values.
+- Increasing the record count reuses the existing generated records and generates only the difference, then validates the merged result.
+- Decreasing the record count reuses the first N valid records when possible.
+- Changing the output format reuses the records and only re-exports them.
+- Changing the source, worksheet, or model invalidates the cache.
+
+The cache is in memory for the current session; generated data is not persisted across page reloads. Model weights and ETA calibration are cached by the browser/local storage separately.
+
 ## Generate and validate
 
 1. Paste a sample or upload a file.
@@ -137,9 +152,9 @@ npm run test:browser
 npm run test:all
 ```
 
-`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 47 unit/integration checks.
+`npm test` uses Node's built-in test runner and needs no browser. The suite currently covers 50 unit/integration checks.
 
-`npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 11 end-to-end checks:
+`npm run test:browser` launches Chrome through Playwright, runs the real WebLLM model, and covers 13 end-to-end checks:
 
 - Kobo CSV generation
 - Kobo XLSX upload and generation
@@ -147,13 +162,15 @@ npm run test:all
 - CoMapeo observations and tracks
 - source table, schema, raw and map previews
 - progress phases and review previews
+- repeated generation on the same sample, including 2 → 5 record reuse
+- cached-result reuse and forced regeneration
 - dark-mode toggle
 - model cache reuse after a page reload
-- the WebLLM JSON grammar regression
+- the WebLLM regression tests
 
 Requirements for the browser suite: Chrome, WebGPU, and network access for the first model download. The suite serves the app on `http://127.0.0.1:8766` so it does not collide with `npm run serve`. Set `HEADED=1` to watch the browser while it runs.
 
-## WebLLM JSON mode bug
+## WebLLM JSON mode and repeated-generation fix
 
 The original app sent:
 
@@ -161,20 +178,23 @@ The original app sent:
 response_format = { type: "json_object" };
 ```
 
-WebLLM treats this as grammar-constrained generation and tries to compile `response_format.schema`, which is `undefined`. That causes:
+WebLLM treats this as grammar-constrained generation and tries to compile `response_format.schema`, which is `undefined`. That caused:
 
 ```
 GrammarMatcherInitError: Failed to initialize the grammar matcher ...
 Cannot pass non-string to std::string
 ```
 
-The adapter now:
+Passing a real schema string fixed that crash, but exposure during testing found a second WebLLM 0.2.89 issue: a second grammar-constrained request for the same dataset can hang indefinitely. The same sequential requests without `response_format` complete normally.
 
-1. builds a real JSON Schema from the inferred fields,
-2. always passes `schema` as a string,
-3. retries once without `response_format` if grammar compilation still fails.
+The app therefore generates without JSON grammar constraints and relies on:
 
-The retry path is recorded in diagnostics as `grammarFallback`, and the validation pipeline still runs.
+1. a strict prompt,
+2. tolerant JSON extraction,
+3. local normalization and repair,
+4. validation against the original sample.
+
+The adapter still supports a schema string and a grammar fallback for optional use. The retry path is recorded as `grammarFallback`.
 
 ## Project layout
 

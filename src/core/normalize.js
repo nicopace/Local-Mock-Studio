@@ -67,12 +67,28 @@ function formatNumber(value) {
   return Number.isInteger(value) ? String(value) : String(value);
 }
 
-export function normalizeRows(rawRows, dataset, rng, count) {
+export function normalizeRows(rawRows, dataset, rng, count, options = {}) {
   const fields = comparableFields(dataset);
   const rows = [];
   const used = new Map();
   let filled = 0;
   let modelValues = 0;
+
+  // When generating only the delta for an increased record count, reserve
+  // unique values already used by the reused rows.
+  const existingRows = Array.isArray(options.existingRows) ? options.existingRows : [];
+  if (existingRows.length > 0) {
+    for (const field of fields) {
+      if (!field.unique) continue;
+      const set = new Set();
+      for (const existing of existingRows) {
+        const properties = existing?.properties ?? existing;
+        const value = properties?.[field.name];
+        if (value !== null && value !== undefined) set.add(uniqueKey(value));
+      }
+      if (set.size > 0) used.set(field.name, set);
+    }
+  }
 
   const input = Array.isArray(rawRows) ? rawRows : [];
 
